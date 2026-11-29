@@ -1,0 +1,7 @@
+TEAM_ID=
+
+PRODUCT_NAME=BigBoss_Voting_App
+PRODUCT_BUNDLE_IDENTIFIER=com.example.bigboss_voting_app.BigBoss_Voting_App$(TEAM_ID)
+
+CURRENT_PROJECT_VERSION=1
+MARKETING_VERSION=1.0

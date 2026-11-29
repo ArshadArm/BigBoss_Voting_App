@@ -1,0 +1,88 @@
+package com.example.bigboss_voting_app
+
+data class Contestant(
+    val id: String,
+    val name: String,
+    val alias: String,
+    val profession: String,
+    val avatarEmoji: String,
+    val isNominated: Boolean,
+    val votes: Int,
+    val bio: String = "",
+    val isEvicted: Boolean = false,
+)
+
+object SampleContestants {
+    fun getInitialContestants(): List<Contestant> = listOf(
+        Contestant(
+            id = "c1",
+            name = "Aryan Sharma",
+            alias = "The Strategist",
+            profession = "Actor & Fitness Model",
+            avatarEmoji = "🦁",
+            isNominated = true,
+            votes = 14250,
+            bio = "Mastermind of the weekly captaincy tasks and house discussions.",
+        ),
+        Contestant(
+            id = "c2",
+            name = "Priya Mukherjee",
+            alias = "The Voice",
+            profession = "Playback Singer",
+            avatarEmoji = "🎙️",
+            isNominated = true,
+            votes = 16890,
+            bio = "Known for her musical mornings and fiery kitchen arguments.",
+        ),
+        Contestant(
+            id = "c3",
+            name = "Rohan 'RK' Verma",
+            alias = "The Comedian",
+            profession = "Stand-up Comic & Creator",
+            avatarEmoji = "🎭",
+            isNominated = true,
+            votes = 21540,
+            bio = "Crowd favorite entertainer who keeps the house laughing through eliminations.",
+        ),
+        Contestant(
+            id = "c4",
+            name = "Dr. Ananya Roy",
+            alias = "The Healer",
+            profession = "Cardiologist & Author",
+            avatarEmoji = "🩺",
+            isNominated = false,
+            votes = 8900,
+            bio = "Current House Captain with immunity for this week's eviction round.",
+        ),
+        Contestant(
+            id = "c5",
+            name = "Kabir Khan",
+            alias = "The Maverick",
+            profession = "MMA Fighter & Coach",
+            avatarEmoji = "🥊",
+            isNominated = true,
+            votes = 11300,
+            bio = "Fierce task competitor facing public nomination for house rule violations.",
+        ),
+        Contestant(
+            id = "c6",
+            name = "Simran Kaur",
+            alias = "Fashion Queen",
+            profession = "Designer & Social Influencer",
+            avatarEmoji = "👑",
+            isNominated = false,
+            votes = 9750,
+            bio = "Saved by the viewers in the mid-week captaincy voting round.",
+        ),
+        Contestant(
+            id = "c7",
+            name = "Dev Malhotra",
+            alias = "The Diplomat",
+            profession = "Journalist & RJ",
+            avatarEmoji = "📻",
+            isNominated = true,
+            votes = 7420,
+            bio = "In the eviction Danger Zone this week with the lowest vote count.",
+        ),
+    )
+}
