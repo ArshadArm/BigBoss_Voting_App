@@ -107,6 +107,7 @@ fun App() {
     MaterialTheme(colorScheme = BigBossColorScheme) {
         val notifier = remember { getNotifier() }
         val repository = remember { VotingRepository() }
+        val securityManager = remember { VotingSecurityManager(repository = repository) }
         val snackbarHostState = remember { SnackbarHostState() }
         val scope = rememberCoroutineScope()
 
@@ -151,6 +152,65 @@ fun App() {
         var votingFilter by rememberSaveable { mutableStateOf("All") }
         var taskSearchQuery by rememberSaveable { mutableStateOf("") }
         var taskFilterTab by rememberSaveable { mutableStateOf("All") }
+
+        // Phase 4: Biometric & OTP Security Dialog State
+        var pendingVoteContestant by remember { mutableStateOf<Contestant?>(null) }
+        var activeChallenge by remember { mutableStateOf<SecurityChallenge?>(null) }
+        var otpInput by rememberSaveable { mutableStateOf("") }
+        var otpError by rememberSaveable { mutableStateOf("") }
+        var isStrictMode by rememberSaveable { mutableStateOf(securityManager.isStrictModeEnabled) }
+
+        fun executeConfirmedVote(contestant: Contestant) {
+            if (dailyVotesRemaining > 0) {
+                val newRemaining = dailyVotesRemaining - 1
+                dailyVotesRemaining = newRemaining
+                repository.saveDailyVotesRemaining(newRemaining)
+
+                val updatedUserVotes = repository.incrementUserVote(contestant.id)
+                userVoteHistory = userVoteHistory.toMutableMap().apply {
+                    put(contestant.id, updatedUserVotes)
+                }
+
+                val newTotalVotes = contestant.votes + 1
+                repository.saveContestantVote(contestant.id, newTotalVotes)
+                contestants = repository.loadContestants()
+
+                notifier.sendNotification(
+                    title = "Vote Confirmed! 🗳️",
+                    message = "Verified vote cast for ${contestant.name}. ($newRemaining daily votes left)",
+                )
+                scope.launch {
+                    snackbarHostState.showSnackbar("Verified vote recorded for ${contestant.name}! ($newRemaining left today)")
+                }
+            } else {
+                scope.launch {
+                    snackbarHostState.showSnackbar("Daily vote limit reached! Resets tomorrow.")
+                }
+            }
+        }
+
+        fun onInitiateVote(contestant: Contestant) {
+            if (dailyVotesRemaining <= 0) {
+                scope.launch {
+                    snackbarHostState.showSnackbar("Daily vote limit reached! Resets tomorrow.")
+                }
+                return
+            }
+
+            if (isStrictMode) {
+                pendingVoteContestant = contestant
+                otpInput = ""
+                otpError = ""
+                // Generate biometric or OTP challenge
+                activeChallenge = if (securityManager.isBiometricSupported()) {
+                    securityManager.generateBiometricChallenge(contestant.name)
+                } else {
+                    securityManager.generateOtpChallenge(contestant.name)
+                }
+            } else {
+                executeConfirmedVote(contestant)
+            }
+        }
 
         fun openCreateDialog() {
             editingTaskId = null
@@ -212,6 +272,22 @@ fun App() {
 
                         Spacer(modifier = Modifier.weight(1f))
 
+                        // Security Strict Mode Indicator in Navigation Rail
+                        IconButton(
+                            onClick = {
+                                isStrictMode = !isStrictMode
+                                securityManager.isStrictModeEnabled = isStrictMode
+                                scope.launch {
+                                    snackbarHostState.showSnackbar(
+                                        if (isStrictMode) "🛡️ Anti-Bot Strict Verification Enabled"
+                                        else "⚠️ Anti-Bot Strict Mode Disabled",
+                                    )
+                                }
+                            },
+                        ) {
+                            Text(if (isStrictMode) "🛡️" else "🔓", fontSize = 18.sp)
+                        }
+
                         // WebSocket connection indicator button in Rail
                         IconButton(
                             onClick = { syncEngine.toggleConnection() },
@@ -257,6 +333,27 @@ fun App() {
                                 }
                             },
                             actions = {
+                                // Anti-Bot Verification Strict Mode Toggle
+                                AssistChip(
+                                    onClick = {
+                                        isStrictMode = !isStrictMode
+                                        securityManager.isStrictModeEnabled = isStrictMode
+                                        scope.launch {
+                                            snackbarHostState.showSnackbar(
+                                                if (isStrictMode) "🛡️ Anti-Bot Biometric/OTP Verification ON"
+                                                else "🔓 Direct Voting (Verification OFF)",
+                                            )
+                                        }
+                                    },
+                                    label = {
+                                        Text(
+                                            if (isStrictMode) "🛡️ Anti-Bot: ON" else "🔓 Anti-Bot: OFF",
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                        )
+                                    },
+                                    modifier = Modifier.padding(end = 4.dp),
+                                )
                                 IconButton(
                                     onClick = {
                                         syncEngine.triggerManualSync {
@@ -335,35 +432,9 @@ fun App() {
                                     userVoteHistory = userVoteHistory,
                                     activeFilter = votingFilter,
                                     syncLogs = syncLogs,
+                                    isStrictMode = isStrictMode,
                                     onFilterChange = { votingFilter = it },
-                                    onVote = { contestant ->
-                                        if (dailyVotesRemaining > 0) {
-                                            val newRemaining = dailyVotesRemaining - 1
-                                            dailyVotesRemaining = newRemaining
-                                            repository.saveDailyVotesRemaining(newRemaining)
-
-                                            val updatedUserVotes = repository.incrementUserVote(contestant.id)
-                                            userVoteHistory = userVoteHistory.toMutableMap().apply {
-                                                put(contestant.id, updatedUserVotes)
-                                            }
-
-                                            val newTotalVotes = contestant.votes + 1
-                                            repository.saveContestantVote(contestant.id, newTotalVotes)
-                                            contestants = repository.loadContestants()
-
-                                            notifier.sendNotification(
-                                                title = "Vote Confirmed! 🗳️",
-                                                message = "You voted for ${contestant.name}. ($dailyVotesRemaining daily votes left)",
-                                            )
-                                            scope.launch {
-                                                snackbarHostState.showSnackbar("Voted for ${contestant.name}! ($dailyVotesRemaining left today)")
-                                            }
-                                        } else {
-                                            scope.launch {
-                                                snackbarHostState.showSnackbar("Daily vote limit reached! Resets tomorrow.")
-                                            }
-                                        }
-                                    },
+                                    onVote = { contestant -> onInitiateVote(contestant) },
                                     onResetVotes = {
                                         repository.resetDailyVotes()
                                         dailyVotesRemaining = 10
@@ -476,6 +547,166 @@ fun App() {
                     }
                 }
             }
+        }
+
+        // Phase 4: Biometric & OTP Verification Challenge Dialog
+        if (activeChallenge != null && pendingVoteContestant != null) {
+            val challenge = activeChallenge!!
+            val contestant = pendingVoteContestant!!
+
+            AlertDialog(
+                onDismissRequest = {
+                    activeChallenge = null
+                    pendingVoteContestant = null
+                },
+                title = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(challenge.method.icon, fontSize = 24.sp)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Anti-Bot Verification", fontWeight = FontWeight.Bold)
+                    }
+                },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text(
+                            "To ensure fair voting and prevent bot automation, please verify your vote for ${contestant.name}.",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+
+                        if (challenge.method == VerificationMethod.BIOMETRIC) {
+                            Card(
+                                colors = CardDefaults.cardColors(
+                                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                ),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Column(modifier = Modifier.padding(14.dp)) {
+                                    Text("🔒 Touch Sensor / Camera Active", fontWeight = FontWeight.SemiBold)
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Text(
+                                        "Authenticate with fingerprint, FaceID, or system lock to cast vote.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                    )
+                                }
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Button(
+                                    onClick = {
+                                        securityManager.requestBiometricAuth(
+                                            contestantName = contestant.name,
+                                            onSuccess = {
+                                                activeChallenge = null
+                                                val toVote = pendingVoteContestant
+                                                pendingVoteContestant = null
+                                                if (toVote != null) {
+                                                    executeConfirmedVote(toVote)
+                                                }
+                                            },
+                                            onError = { err ->
+                                                scope.launch {
+                                                    snackbarHostState.showSnackbar("Biometric error: $err")
+                                                }
+                                            },
+                                        )
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = MaterialTheme.colorScheme.primary,
+                                    ),
+                                ) {
+                                    Text("Authenticate Now 👆")
+                                }
+
+                                TextButton(
+                                    onClick = {
+                                        // Fallback to OTP Challenge
+                                        activeChallenge = securityManager.generateOtpChallenge(contestant.name)
+                                        otpInput = ""
+                                        otpError = ""
+                                    },
+                                ) {
+                                    Text("Use OTP Code")
+                                }
+                            }
+                        } else {
+                            // OTP Challenge
+                            Card(
+                                colors = CardDefaults.cardColors(
+                                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                ),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Column(modifier = Modifier.padding(12.dp)) {
+                                    Text(
+                                        "📱 Security OTP Generated:",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Text(
+                                        challenge.generatedOtpCode,
+                                        style = MaterialTheme.typography.headlineMedium,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    )
+                                    Text(
+                                        "Enter this 6-digit challenge code below to confirm human interaction.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                    )
+                                }
+                            }
+
+                            OutlinedTextField(
+                                value = otpInput,
+                                onValueChange = {
+                                    otpInput = it.take(6)
+                                    otpError = ""
+                                },
+                                label = { Text("Enter 6-digit Code") },
+                                modifier = Modifier.fillMaxWidth(),
+                                isError = otpError.isNotBlank(),
+                                supportingText = if (otpError.isNotBlank()) {
+                                    { Text(otpError, color = MaterialTheme.colorScheme.error) }
+                                } else null,
+                            )
+                        }
+                    }
+                },
+                confirmButton = {
+                    if (challenge.method == VerificationMethod.OTP) {
+                        Button(
+                            onClick = {
+                                if (otpInput.trim() == challenge.generatedOtpCode.trim()) {
+                                    activeChallenge = null
+                                    val toVote = pendingVoteContestant
+                                    pendingVoteContestant = null
+                                    if (toVote != null) {
+                                        executeConfirmedVote(toVote)
+                                    }
+                                } else {
+                                    otpError = "Incorrect verification code. Please try again."
+                                }
+                            },
+                        ) {
+                            Text("Verify & Vote 🗳️")
+                        }
+                    }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = {
+                            activeChallenge = null
+                            pendingVoteContestant = null
+                        },
+                    ) {
+                        Text("Cancel")
+                    }
+                },
+            )
         }
 
         if (showAddEditDialog) {
@@ -620,6 +851,7 @@ fun AdaptiveVotingHub(
     userVoteHistory: Map<String, Int>,
     activeFilter: String,
     syncLogs: List<SyncAuditLog>,
+    isStrictMode: Boolean,
     onFilterChange: (String) -> Unit,
     onVote: (Contestant) -> Unit,
     onResetVotes: () -> Unit,
@@ -652,6 +884,7 @@ fun AdaptiveVotingHub(
             ) {
                 VotingHeaderCard(
                     dailyVotesRemaining = dailyVotesRemaining,
+                    isStrictMode = isStrictMode,
                     onScheduleVotingDeadlineAlarm = onScheduleVotingDeadlineAlarm,
                     onResetVotes = onResetVotes,
                 )
@@ -794,6 +1027,7 @@ fun AdaptiveVotingHub(
             item(span = { GridItemSpan(maxLineSpan) }) {
                 VotingHeaderCard(
                     dailyVotesRemaining = dailyVotesRemaining,
+                    isStrictMode = isStrictMode,
                     onScheduleVotingDeadlineAlarm = onScheduleVotingDeadlineAlarm,
                     onResetVotes = onResetVotes,
                 )
@@ -829,6 +1063,7 @@ fun AdaptiveVotingHub(
 @Composable
 fun VotingHeaderCard(
     dailyVotesRemaining: Int,
+    isStrictMode: Boolean,
     onScheduleVotingDeadlineAlarm: (Int) -> Unit,
     onResetVotes: () -> Unit,
 ) {
@@ -851,11 +1086,23 @@ fun VotingHeaderCard(
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
                     )
-                    Text(
-                        "Lines Close: Saturday 11:59 PM (Offline Persistence Active)",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "Lines Close: Saturday 11:59 PM",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Badge(
+                            containerColor = if (isStrictMode) Color(0xFF2E7D32) else MaterialTheme.colorScheme.secondary,
+                        ) {
+                            Text(
+                                if (isStrictMode) "🛡️ Anti-Bot Verified" else "🔓 Direct",
+                                color = Color.White,
+                                fontSize = 10.sp,
+                            )
+                        }
+                    }
                 }
                 Box(
                     modifier = Modifier
