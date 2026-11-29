@@ -10,6 +10,8 @@ class VotingRepository(
         private const val KEY_NOTE_IDS = "bb_saved_note_ids"
         private const val KEY_NOTE_PREFIX = "bb_note_"
         private const val KEY_INITIALIZED = "bb_repo_initialized_v2"
+        private const val KEY_SECURITY_STRICT_MODE = "bb_security_strict_mode"
+        private const val KEY_VERIFIED_SESSION = "bb_verified_session_active"
     }
 
     init {
@@ -103,6 +105,24 @@ class VotingRepository(
 
     fun resetDailyVotes() {
         storage.setInt(KEY_DAILY_VOTES, 10)
+    }
+
+    // --- Security & Anti-Bot Persistence ---
+
+    fun loadStrictModeEnabled(): Boolean {
+        return storage.getBoolean(KEY_SECURITY_STRICT_MODE, true)
+    }
+
+    fun saveStrictModeEnabled(enabled: Boolean) {
+        storage.setBoolean(KEY_SECURITY_STRICT_MODE, enabled)
+    }
+
+    fun loadSessionVerified(): Boolean {
+        return storage.getBoolean(KEY_VERIFIED_SESSION, false)
+    }
+
+    fun saveSessionVerified(verified: Boolean) {
+        storage.setBoolean(KEY_VERIFIED_SESSION, verified)
     }
 
     // --- Notes & Alarms Persistence ---
