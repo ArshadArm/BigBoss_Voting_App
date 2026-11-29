@@ -10,8 +10,11 @@ This document provides a detailed, feature-by-feature specification of the **Big
 3. [Feature 2: Live Poll Analytics & Eviction Forecaster](#3-feature-2-live-poll-analytics--eviction-forecaster)
 4. [Feature 3: Cross-Platform Notification & Alarm System](#4-feature-3-cross-platform-notification--alarm-system)
 5. [Feature 4: Show Companion & Episode Notes Manager](#5-feature-4-show-companion--episode-notes-manager)
-6. [Feature 5: Adaptive Multiplatform UI & Theming](#6-feature-5-adaptive-multiplatform-ui--theming)
-7. [Upcoming Roadmap & Additional Planned Features](#7-upcoming-roadmap--additional-planned-features)
+6. [Feature 5: Offline Local Persistence (Phase 2)](#6-feature-5-offline-local-persistence-phase-2)
+7. [Feature 6: Real-Time WebSocket Synchronization (Phase 2)](#7-feature-6-real-time-websocket-synchronization-phase-2)
+8. [Feature 7: Adaptive Multi-Pane Layouts for Foldables & Tablets (Phase 3)](#8-feature-7-adaptive-multi-pane-layouts-for-foldables--tablets-phase-3)
+9. [Feature 8: Adaptive Multiplatform UI & Theming](#9-feature-8-adaptive-multiplatform-ui--theming)
+10. [Upcoming Roadmap & Additional Planned Features](#10-upcoming-roadmap--additional-planned-features)
 
 ---
 
@@ -21,24 +24,31 @@ The application is built around single-codebase UI rendering and unified domain 
 
 ```mermaid
 flowchart TD
-    User([App User / Viewer]) --> Nav[Scaffold & Material 3 Navigation]
+    User([App User / Viewer]) --> ResponsiveLayout[BoxWithConstraints Viewport Selector]
 
-    subgraph FeatureLayers ["Feature Modules (commonMain)"]
-        Nav -->|Tab 1| F1[Interactive Voting Hub]
-        Nav -->|Tab 2| F2[Live Poll Analytics & Eviction Forecaster]
-        Nav -->|Tab 3| F3[Show Companion & Alarm Manager]
+    subgraph Breakpoints ["Screen Breakpoints"]
+        ResponsiveLayout -->|Compact < 600dp| CompactLayout[Bottom Navigation + Single Column]
+        ResponsiveLayout -->|Medium 600dp - 839dp| MediumLayout[Navigation Rail + 2-Column Grid]
+        ResponsiveLayout -->|Expanded >= 840dp| ExpandedLayout[Navigation Rail + Two-Column Master-Detail Pane]
     end
 
-    subgraph LogicLayer ["Business Logic & State"]
-        F1 --> VoteState[Vote Quota & Validation Logic]
-        F2 --> AnalyticsEngine[Percentage Calculation & Danger Zone Engine]
-        F3 --> TaskEngine[Search, Filter & Note Lifecycle]
+    subgraph FeatureLayers ["Feature Modules (commonMain)"]
+        CompactLayout & MediumLayout & ExpandedLayout --> F1[Interactive Voting Hub]
+        CompactLayout & MediumLayout & ExpandedLayout --> F2[Live Poll Analytics & Eviction Forecaster]
+        CompactLayout & MediumLayout & ExpandedLayout --> F3[Show Companion & Alarm Manager]
+    end
+
+    subgraph DataAndSync ["Phase 2: Offline Persistence & Realtime Engine"]
+        F1 & F2 & F3 <--> Repo[VotingRepository]
+        Repo <--> Storage[LocalStorage Bridge]
+        Repo <--> Sync[RealtimeSyncEngine]
     end
 
     subgraph HardwareBridge ["Platform Abstraction (expect/actual)"]
         F1 -.->|Cheer / Vote Alert| Notifier[Notifier Interface]
         F2 -.->|Eviction Countdown| Notifier
         F3 -.->|Scheduled Timer| Notifier
+        Storage -.-> LocalStorageActual[LocalStorage Actuals]
     end
 
     subgraph NativeTargets ["Native System Execution"]
@@ -46,6 +56,11 @@ flowchart TD
         Notifier --> DesktopSys[JVM ScheduledThreadPool & SystemTray]
         Notifier --> IOSSys[iOS UNUserNotificationCenter]
         Notifier --> WebSys[Web Notification API & Timers]
+
+        LocalStorageActual --> SharedPreferences[Android SharedPreferences]
+        LocalStorageActual --> JavaPrefs[Desktop Java Preferences]
+        LocalStorageActual --> NSUserDefaults[iOS NSUserDefaults]
+        LocalStorageActual --> WebStorage[Browser localStorage API]
     end
 ```
 
@@ -60,6 +75,7 @@ The voting engine is designed to mirror official reality TV voting mechanisms wi
   - Each viewer is allocated **10 votes per day**.
   - Remaining votes update reactively across the UI upon every cast.
   - Quota exhaustion disables the voting trigger and alerts the user when lines refresh.
+  - Quotas are persisted to disk and survive application restarts.
 - **Contestant Status Indicators**:
   - **Nominated**: Actively eligible for elimination votes. Styled with high-contrast alert badges.
   - **Safe / Captain**: Immune contestants have their voting triggers securely locked with positive reassurance badges (`SAFE / CAPTAIN`).
@@ -148,7 +164,70 @@ Enables superfans, bloggers, and reviewers to document weekly episode events, ta
 
 ---
 
-## 6. Feature 5: Adaptive Multiplatform UI & Theming
+## 6. Feature 5: Offline Local Persistence (Phase 2)
+
+A robust offline-first persistence engine anchored by the `LocalStorage` interface and orchestrated through `VotingRepository`:
+
+```kotlin
+interface LocalStorage {
+    fun getString(key: String, defaultValue: String = ""): String
+    fun setString(key: String, value: String)
+    fun getInt(key: String, defaultValue: Int = 0): Int
+    fun setInt(key: String, value: Int)
+    fun getBoolean(key: String, defaultValue: Boolean = false): Boolean
+    fun setBoolean(key: String, value: Boolean)
+    fun remove(key: String)
+    fun clear()
+}
+```
+
+### Native Storage Bindings
+- **Android**: `Context.getSharedPreferences("bigboss_voting_prefs", MODE_PRIVATE)` ensures fast asynchronous commit of votes and notes.
+- **Desktop (JVM)**: `java.util.prefs.Preferences.userRoot()` safely saves configuration and state across Windows Registry, macOS user defaults, or Linux configuration directories.
+- **iOS**: `NSUserDefaults.standardUserDefaults` provides persistent standard storage.
+- **Web (Wasm & JS)**: Interoperates directly with `window.localStorage` through `@JsFun` bindings.
+
+---
+
+## 7. Feature 6: Real-Time WebSocket Synchronization (Phase 2)
+
+Managed by `RealtimeSyncEngine`:
+- **WebSocket Channel Simulation & Connection Management**:
+  - Supports live streaming simulation (`wss://live.bigboss-voting.internal`).
+  - Allows manual connection toggling (*Connected*, *Connecting*, *Disconnected*) directly from the TopAppBar or NavigationRail.
+- **Automated Heartbeat & Public Delta Ingestion**:
+  - Periodically processes incoming vote packets (+2 to +15 votes) across nominated contestants.
+  - Re-calculates leaderboard percentages and updates the UI without page reload or stutter.
+- **Audit Logging Stream**:
+  - Records real-time timestamped event logs (e.g., `Incoming vote packet: +12 votes for Aryan Sharma`).
+  - Rendered dynamically in the right-hand inspection pane on tablets and desktops.
+- **Manual Full Resync**:
+  - One-tap sync trigger in the top app bar for reconciling local vote tallies with cloud records.
+
+---
+
+## 8. Feature 7: Adaptive Multi-Pane Layouts for Foldables & Tablets (Phase 3)
+
+The UI dynamically adapts to any device viewport using `BoxWithConstraints`:
+
+### Screen Breakpoints & Behavior
+1. **Compact (< 600dp) — Smartphones & Folded Foldables**:
+   - Ergonomic bottom `NavigationBar` with icons and titles.
+   - Vertically scrolling `LazyColumn` for thumb-friendly navigation.
+2. **Medium (600dp – 839dp) — Foldables Unfolded & Small Tablets**:
+   - Replaces bottom bar with a leading `NavigationRail` to maximize vertical reading area.
+   - Displays contestant items in a 2-column adaptive grid (`LazyVerticalGrid`).
+3. **Expanded (>= 840dp) — Tablets (Landscape), Desktops & Large Displays**:
+   - Persistent `NavigationRail` with real-time WebSocket connection state toggles.
+   - **Two-Column Master-Detail Layout**:
+     - **Master Column (Left, ~58% width)**: Scrollable list of contestant cards with voting buttons, filters, and quota summaries. Clicking any contestant sets the active inspection target.
+     - **Detail Column (Right, ~42% width)**:
+       - **Contestant Inspection Pane**: High-resolution avatar, detailed house strategy bio, user contribution counters, and personal voting controls.
+       - **Live WebSocket Audit Feed**: Rolling feed of incoming server delta packets and synchronization statuses.
+
+---
+
+## 9. Feature 8: Adaptive Multiplatform UI & Theming
 
 Designed in accordance with **Material 3 (M3)** specifications, tailored with a vibrant reality TV visual identity.
 
@@ -157,15 +236,10 @@ Designed in accordance with **Material 3 (M3)** specifications, tailored with a 
   - **Secondary**: Electric Magenta (`#E91E63`) for alerts, chips, and voting buttons.
   - **Tertiary & Accents**: Vibrant Gold (`#FFB300`) for top contestant awards and rankings.
   - **Danger**: Bold Crimson (`#D32F2F`) for nomination badges and the eviction danger zone.
-- **Cross-Form Adaptability**:
-  - Mobile bottom navigation bar for touch-friendly ergonomics.
-  - Scrollable rows and responsive cards that scale gracefully to desktop windows and widescreen web viewports.
 
 ---
 
-## 7. Upcoming Roadmap & Additional Planned Features
-
-The following additional features are scoped for subsequent minor releases:
+## 10. Upcoming Roadmap & Additional Planned Features
 
 ```mermaid
 gantt
@@ -176,31 +250,18 @@ gantt
     Live Analytics & Danger Zone              :done, p2, 2026-11-10, 2026-11-29
     Cross-Platform Alarm Engine               :done, p3, 2026-11-15, 2026-11-29
     Show Companion & Search                   :done, p4, 2026-11-20, 2026-11-29
-    section Phase 2 (Planned)
-    DataStore / SQLDelight Local Persistence  :active, p5, 2026-12-01, 2026-12-20
-    Realtime Ktor / WebSocket Backend Sync    :p6, 2026-12-15, 2027-01-10
-    Adaptive Dual-Pane Layouts (Foldables/PC) :p7, 2027-01-05, 2027-01-25
-    section Phase 3 (Planned)
-    Verified OTP / Biometric Vote Security    :p8, 2027-02-01, 2027-02-28
-    Interactive Fan Predictions & Badges      :p9, 2027-03-01, 2027-03-31
+    section Phase 2 (Completed)
+    LocalStorage Native Offline Persistence   :done, p5, 2026-11-29, 2026-11-29
+    Realtime WebSocket Sync Engine            :done, p6, 2026-11-29, 2026-11-29
+    section Phase 3 (Completed)
+    Adaptive Multi-Pane (Foldable/Tablet/PC)  :done, p7, 2026-11-29, 2026-11-29
+    section Phase 4 (Planned)
+    Verified OTP / Biometric Vote Security    :p8, 2026-12-15, 2027-01-15
+    Interactive Fan Predictions & Badges      :p9, 2027-01-20, 2027-02-28
 ```
 
-### Detailed Breakdown of Additional Planned Features
-
-#### 1. Local Offline Persistence (Phase 2)
-- Integration of **Room KMP** or **DataStore Preferences** across all 4 targets.
-- Retains user vote counts, historical notes, and customized alarm delays between application restarts and system reboots.
-
-#### 2. Live Cloud Synchronization & WebSockets (Phase 2)
-- Real-time vote tally updates via a high-throughput **Ktor Client** or **Firebase Firestore** subscription.
-- Synchronized push notifications when voting lines open or close.
-
-#### 3. Adaptive Dual-Pane Layouts (Phase 2)
-- Master-Detail interface optimized for tablets (e.g. Pixel Tablet, iPad), foldable devices (Galaxy Z Fold, Pixel Fold), and wide Desktop monitors.
-- Left pane hosts contestant lists; right pane displays rich bio, fan analytics, and voting history.
-
-#### 4. Verified Voting & Anti-Bot Protection (Phase 3)
-- Integration with Android Credential Manager and SMS/Biometric verification to prevent vote manipulation and bot automation.
-
-#### 5. Interactive Fan Prediction League (Phase 3)
-- Gamified weekly prediction system where users earn fan badges for accurately forecasting eviction outcomes, captaincy task winners, and wild-card entries.
+- [x] **Phase 1**: Core Voting Hub, Live Analytics, Eviction Forecaster, Cross-Platform Alarm Engine.
+- [x] **Phase 2**: Offline Local Persistence (`LocalStorage` across all 4 targets) and Real-time WebSocket syncing engine.
+- [x] **Phase 3**: Adaptive Multi-Pane Layouts for Foldables, Tablets, and Desktops (`BoxWithConstraints`, `NavigationRail`, Two-Column Master-Detail).
+- [ ] **Phase 4**: Biometric & OTP Verified Anti-Bot Voting.
+- [ ] **Phase 5**: Interactive Fan Prediction League & Season Leaderboards.

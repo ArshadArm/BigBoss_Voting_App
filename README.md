@@ -9,52 +9,44 @@
 
 An enterprise-grade, single-codebase **Compose Multiplatform (CMP)** application engineered for reality TV fan engagement, real-time eviction voting, poll analytics, and scheduled show alarm notifications across **Android**, **iOS**, **Desktop (JVM)**, and **Web (WebAssembly & JS)**.
 
+Now updated with **Phase 2 (Offline Local Persistence & Real-time WebSocket syncing)** and **Phase 3 (Adaptive Multi-Pane Layouts for Foldables, Tablets, and Desktops)**!
+
 ---
 
-## 📸 Overview & Architecture
+## 📸 Architecture & Multi-Pane Layout Overview
 
 ```mermaid
 graph TD
-    subgraph UI ["Shared UI (shared/commonMain)"]
-        Scaffold["App Scaffold & Material 3 Navigation"]
-        Tab1["🗳️ Voting Hub"]
-        Tab2["📊 Poll Analytics & Rankings"]
-        Tab3["⏰ Show Notes & Alarms"]
+    subgraph Viewports ["Adaptive Screen Breakpoints (BoxWithConstraints)"]
+        Compact["📱 Compact (< 600dp)<br/>Phones / Folded Foldables"]
+        Medium["📖 Medium (600dp - 839dp)<br/>Tablets Portrait / Foldables Unfolded"]
+        Expanded["💻 Expanded (>= 840dp)<br/>Tablets Landscape / Desktop"]
     end
 
-    subgraph StateLogic ["Domain & State"]
-        Contestants["Contestant Model & Vote Allocator"]
-        Notes["Show Notes & Search Filter Engine"]
-        Quota["Daily Vote Quota (10 votes/day)"]
+    subgraph Navigation ["Adaptive Navigation Hierarchy"]
+        BottomNav["NavigationBar (Bottom)"]
+        NavRail["NavigationRail (Leading Side) + WebSocket Toggle"]
     end
 
-    subgraph HardwareBridge ["Platform Abstraction (expect/actual)"]
-        NotifierBridge["expect fun getNotifier(): Notifier"]
+    subgraph Presentation ["Adaptive Presentation (shared/commonMain)"]
+        SinglePane["Single Column / 2-Column Adaptive Grid"]
+        MultiPane["Two-Column Master-Detail Pane<br/>(Master: Voting Cards | Detail: Bio, Strategy & WebSocket Feed)"]
     end
 
-    subgraph Platforms ["Target Platforms"]
-        Android["Android (AlarmManager + NotificationCompat)"]
-        Desktop["Desktop JVM (SystemTray + ThreadPool)"]
-        iOS["iOS (UNUserNotificationCenter)"]
-        Web["Web (Wasm & JS Notification API)"]
+    subgraph PersistenceAndSync ["Phase 2: Data & Sync Engine"]
+        Repo["VotingRepository"]
+        Sync["RealtimeSyncEngine (WebSocket Client & Heartbeat)"]
+        Storage["LocalStorage (SharedPreferences, Preferences, UserDefaults, WebStorage)"]
     end
 
-    Scaffold --> Tab1
-    Scaffold --> Tab2
-    Scaffold --> Tab3
+    Compact --> BottomNav --> SinglePane
+    Medium --> NavRail --> SinglePane
+    Expanded --> NavRail --> MultiPane
 
-    Tab1 --> Contestants
-    Tab1 --> Quota
-    Tab3 --> Notes
-
-    Tab1 -.-> NotifierBridge
-    Tab2 -.-> NotifierBridge
-    Tab3 -.-> NotifierBridge
-
-    NotifierBridge --> Android
-    NotifierBridge --> Desktop
-    NotifierBridge --> iOS
-    NotifierBridge --> Web
+    SinglePane --> Repo
+    MultiPane --> Repo
+    Repo <--> Storage
+    Repo <--> Sync
 ```
 
 ---
@@ -64,12 +56,31 @@ graph TD
 | Feature | Description | Platform Support |
 |---|---|---|
 | **🗳️ Live Voting Engine** | Cast votes for nominated contestants with real-time percentage allocation and a daily 10-vote quota. | All Platforms |
+| **💾 Phase 2: Offline Local Persistence** | Disk-backed storage (`LocalStorage`) persisting votes, quotas, and show notes across app restarts via `SharedPreferences` (Android), Java `Preferences` (Desktop), `NSUserDefaults` (iOS), and Web Storage (Wasm/JS). | All Platforms |
+| **📡 Phase 2: Real-time WebSocket Sync** | Continuous live polling updates, heartbeat packet processing, manual resync triggers, and connection state toggling. | All Platforms |
+| **📱 Phase 3: Adaptive Multi-Pane Layouts** | Responsive screen adaptations: `NavigationRail` + Two-Column Master-Detail pane on large screens (Tablets, Desktops, Foldables unfolded) and bottom `NavigationBar` on phones. | All Platforms |
 | **📊 Poll Analytics & Eviction Forecaster** | Live public vote aggregation, 🥇/🥈/🥉 rankings, and automated Eviction Danger Zone alerts. | All Platforms |
 | **⏰ Cross-Platform Alarm Engine** | Precision timer alarms (10s to 1h) alerting viewers before voting deadlines and eviction reveals. | Android, Desktop, iOS, Web |
 | **📝 Show Notes & Live Search** | Filterable episode journal with categorized tags (`Show Note`, `Eviction Alert`, `Nomination Watch`). | All Platforms |
 | **🎨 Material 3 Reality TV Theme** | Custom prime-time television theme with dynamic purple, gold, and crimson palettes. | All Platforms |
 
 For the full architectural specification and future plans, please see [FEATURES.md](./FEATURES.md).
+
+---
+
+## 📐 Responsive Breakpoints & Adaptive Behaviors
+
+- **Compact (`< 600dp`) — Phones & Folded Foldables**:
+  - Displays ergonomic bottom `NavigationBar`.
+  - Content flows in a clean single-column `LazyColumn` for high thumb reachability.
+- **Medium (`600dp` – `839dp`) — Unfolded Foldables & Small Tablets**:
+  - Replaces bottom bar with a side `NavigationRail` to maximize vertical reading area.
+  - Switches contestant layout into an adaptive 2-column grid (`LazyVerticalGrid`).
+- **Expanded (`>= 840dp`) — Tablets (Landscape), Desktops & Widescreen Web**:
+  - Displays leading `NavigationRail` with persistent WebSocket connectivity monitors.
+  - Splits the interface into an interactive **Two-Column Master-Detail Layout**:
+    - **Master Pane (Left ~60%)**: Voting cards, quick deadline alarms, and nomination status filters.
+    - **Detail Pane (Right ~40%)**: Selected contestant deep-dive (detailed strategy bio, user contribution tallies, vote progress) alongside a live **WebSocket Audit Feed**.
 
 ---
 
@@ -87,12 +98,12 @@ BigBoss_Voting_App/
 ├── iosApp/                   # Xcode iOS Application Module
 │   └── iosApp/              # SwiftUI App & ContentView
 ├── shared/                   # Shared Multiplatform Core
-│   ├── src/commonMain/      # Shared Compose UI, Models, State & Notifier expect
-│   ├── src/androidMain/     # Android Notifier actual (AlarmManager)
-│   ├── src/jvmMain/         # Desktop Notifier actual (SystemTray)
-│   ├── src/iosMain/         # iOS Notifier actual (UNUserNotificationCenter)
-│   ├── src/jsMain/          # JS Notifier actual (Browser Notification)
-│   └── src/wasmJsMain/      # Wasm Notifier actual (@JsFun interoperability)
+│   ├── src/commonMain/      # App.kt (Adaptive UI), VotingRepository.kt, RealtimeSyncEngine.kt, LocalStorage.kt
+│   ├── src/androidMain/     # Android Notifier (AlarmManager) & LocalStorage (SharedPreferences)
+│   ├── src/jvmMain/         # Desktop Notifier (SystemTray) & LocalStorage (Java Preferences)
+│   ├── src/iosMain/         # iOS Notifier (UNUserNotificationCenter) & LocalStorage (NSUserDefaults)
+│   ├── src/jsMain/          # JS Notifier & LocalStorage (window.localStorage)
+│   └── src/wasmJsMain/      # Wasm Notifier & LocalStorage (@JsFun window.localStorage)
 ├── gradle/
 │   └── libs.versions.toml   # Centralized Version Catalog
 ├── FEATURES.md              # Detailed Feature Documentation
@@ -177,12 +188,13 @@ Execute cross-platform unit and host tests:
 
 ---
 
-## 🗺️ Roadmap
+## 🗺️ Roadmap & Phases
 
 - [x] **Phase 1**: Core Voting Hub, Live Analytics, Eviction Forecaster, Cross-Platform Alarm Engine.
-- [ ] **Phase 2**: Offline Local Persistence (Room KMP / DataStore) and Real-time WebSocket syncing.
-- [ ] **Phase 3**: Adaptive Multi-Pane Layouts for Foldables and Tablets.
+- [x] **Phase 2**: Offline Local Persistence (`LocalStorage` across all 4 targets) and Real-time WebSocket syncing engine.
+- [x] **Phase 3**: Adaptive Multi-Pane Layouts for Foldables, Tablets, and Desktops (`BoxWithConstraints`, `NavigationRail`, Two-Column Master-Detail).
 - [ ] **Phase 4**: Biometric & OTP Verified Anti-Bot Voting.
+- [ ] **Phase 5**: Interactive Fan Prediction League & Season Leaderboards.
 
 ---
 

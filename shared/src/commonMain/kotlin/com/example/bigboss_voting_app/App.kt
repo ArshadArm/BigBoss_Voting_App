@@ -1,12 +1,15 @@
 package com.example.bigboss_voting_app
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -15,9 +18,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Badge
@@ -34,6 +43,8 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -42,14 +53,18 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -91,62 +106,54 @@ private val BigBossColorScheme = lightColorScheme(
 fun App() {
     MaterialTheme(colorScheme = BigBossColorScheme) {
         val notifier = remember { getNotifier() }
+        val repository = remember { VotingRepository() }
         val snackbarHostState = remember { SnackbarHostState() }
         val scope = rememberCoroutineScope()
 
-        var selectedTab by remember { mutableStateOf(AppTab.VOTING) }
-        var contestants by remember { mutableStateOf(SampleContestants.getInitialContestants()) }
-        var dailyVotesRemaining by remember { mutableIntStateOf(10) }
-        var userVoteHistory by remember { mutableStateOf(mapOf<String, Int>()) }
+        var selectedTab by rememberSaveable { mutableStateOf(AppTab.VOTING) }
+        var contestants by remember { mutableStateOf(repository.loadContestants()) }
+        var dailyVotesRemaining by rememberSaveable { mutableIntStateOf(repository.loadDailyVotesRemaining()) }
+        var userVoteHistory by remember { mutableStateOf(repository.loadUserVoteHistory()) }
+        var tasks by remember { mutableStateOf(repository.loadNotes()) }
 
-        var tasks by remember {
-            mutableStateOf(
-                listOf(
-                    NoteTask(
-                        id = "task_bb_1",
-                        title = "Weekend Ka Vaar Eviction Voting",
-                        description = "Cast all 10 votes before Saturday 9 PM IST when voting lines close!",
-                        category = "Eviction Alert",
-                        isCompleted = false,
-                        timerDelaySeconds = 30,
-                        isAlarmScheduled = true,
-                    ),
-                    NoteTask(
-                        id = "task_bb_2",
-                        title = "Captaincy Task Performance Review",
-                        description = "Analyze Dr. Ananya's alliance strategy with Aryan and Kabir.",
-                        category = "Show Note",
-                        isCompleted = false,
-                        timerDelaySeconds = 0,
-                        isAlarmScheduled = false,
-                    ),
-                    NoteTask(
-                        id = "task_bb_3",
-                        title = "Nomination Night Special Discussion",
-                        description = "Check secret nomination twists announced by Bigg Boss.",
-                        category = "Nomination Watch",
-                        isCompleted = true,
-                        timerDelaySeconds = 0,
-                        isAlarmScheduled = false,
-                    ),
-                ),
-            )
+        // Selected contestant for multi-pane tablet / foldable detail view
+        var selectedContestantId by rememberSaveable {
+            mutableStateOf(contestants.firstOrNull { it.isNominated }?.id ?: contestants.firstOrNull()?.id ?: "")
         }
 
-        var showAddEditDialog by remember { mutableStateOf(false) }
-        var editingTask by remember { mutableStateOf<NoteTask?>(null) }
-        var taskTitle by remember { mutableStateOf("") }
-        var taskDescription by remember { mutableStateOf("") }
-        var taskCategory by remember { mutableStateOf("Show Note") }
-        var selectedTimerSeconds by remember { mutableIntStateOf(10) }
-        var enableAlarm by remember { mutableStateOf(true) }
+        // Real-time WebSocket syncing engine
+        val syncEngine = remember {
+            RealtimeSyncEngine(
+                scope = scope,
+                repository = repository,
+                onContestantsUpdated = { updatedList ->
+                    contestants = updatedList
+                },
+            )
+        }
+        val syncStatus by syncEngine.status.collectAsState()
+        val syncLogs by syncEngine.auditLogs.collectAsState()
 
-        var votingFilter by remember { mutableStateOf("All") }
-        var taskSearchQuery by remember { mutableStateOf("") }
-        var taskFilterTab by remember { mutableStateOf("All") }
+        DisposableEffect(Unit) {
+            onDispose {
+                syncEngine.stop()
+            }
+        }
+
+        var showAddEditDialog by rememberSaveable { mutableStateOf(false) }
+        var editingTaskId by rememberSaveable { mutableStateOf<String?>(null) }
+        var taskTitle by rememberSaveable { mutableStateOf("") }
+        var taskDescription by rememberSaveable { mutableStateOf("") }
+        var taskCategory by rememberSaveable { mutableStateOf("Show Note") }
+        var selectedTimerSeconds by rememberSaveable { mutableIntStateOf(10) }
+        var enableAlarm by rememberSaveable { mutableStateOf(true) }
+
+        var votingFilter by rememberSaveable { mutableStateOf("All") }
+        var taskSearchQuery by rememberSaveable { mutableStateOf("") }
+        var taskFilterTab by rememberSaveable { mutableStateOf("All") }
 
         fun openCreateDialog() {
-            editingTask = null
+            editingTaskId = null
             taskTitle = ""
             taskDescription = ""
             taskCategory = "Show Note"
@@ -156,7 +163,7 @@ fun App() {
         }
 
         fun openEditDialog(task: NoteTask) {
-            editingTask = task
+            editingTaskId = task.id
             taskTitle = task.title
             taskDescription = task.description
             taskCategory = task.category
@@ -169,215 +176,310 @@ fun App() {
             notifier.requestPermission()
         }
 
-        Scaffold(
-            snackbarHost = { SnackbarHost(snackbarHostState) },
-            topBar = {
-                TopAppBar(
-                    title = {
-                        Column {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text("👁️ BigBoss Live", fontWeight = FontWeight.Bold)
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Badge(containerColor = MaterialTheme.colorScheme.secondary) {
-                                    Text("Season 18", color = Color.White)
-                                }
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val isExpandedScreen = maxWidth >= 840.dp
+            val isMediumScreen = maxWidth in 600.dp..839.dp
+
+            Row(modifier = Modifier.fillMaxSize()) {
+                // Navigation Rail for Expanded (Desktop / Tablet landscape) and Medium (Foldables unfolded)
+                if (isExpandedScreen || isMediumScreen) {
+                    NavigationRail(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        header = {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier.padding(vertical = 12.dp),
+                            ) {
+                                Text("👁️", fontSize = 28.sp)
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    "BigBoss",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
                             }
-                            Text(
-                                "Multiplatform Voting & Show Companion",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
+                        },
+                    ) {
+                        AppTab.entries.forEach { tab ->
+                            NavigationRailItem(
+                                selected = selectedTab == tab,
+                                onClick = { selectedTab = tab },
+                                icon = { Text(tab.icon, fontSize = 20.sp) },
+                                label = { Text(tab.title) },
                             )
                         }
-                    },
-                    actions = {
+
+                        Spacer(modifier = Modifier.weight(1f))
+
+                        // WebSocket connection indicator button in Rail
                         IconButton(
-                            onClick = {
-                                notifier.requestPermission()
-                                notifier.sendNotification(
-                                    title = "BigBoss Voting Active",
-                                    message = "Voting lines are currently open! You have $dailyVotesRemaining votes remaining.",
-                                )
-                                scope.launch {
-                                    snackbarHostState.showSnackbar("Notification sent! Test alarm on your device.")
+                            onClick = { syncEngine.toggleConnection() },
+                            modifier = Modifier.padding(bottom = 12.dp),
+                        ) {
+                            Text(syncStatus.icon, fontSize = 18.sp)
+                        }
+                    }
+
+                    VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                }
+
+                Scaffold(
+                    modifier = Modifier.weight(1f),
+                    snackbarHost = { SnackbarHost(snackbarHostState) },
+                    topBar = {
+                        TopAppBar(
+                            title = {
+                                Column {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text("👁️ BigBoss Live", fontWeight = FontWeight.Bold)
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Badge(containerColor = MaterialTheme.colorScheme.secondary) {
+                                            Text("Season 18", color = Color.White)
+                                        }
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        AssistChip(
+                                            onClick = { syncEngine.toggleConnection() },
+                                            label = {
+                                                Text(
+                                                    "${syncStatus.icon} ${syncStatus.label}",
+                                                    fontSize = 11.sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                )
+                                            },
+                                        )
+                                    }
+                                    Text(
+                                        "Adaptive Multi-Pane Voting & Show Companion",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
+                                    )
                                 }
                             },
-                        ) {
-                            Text("🔔", fontSize = 20.sp)
+                            actions = {
+                                IconButton(
+                                    onClick = {
+                                        syncEngine.triggerManualSync {
+                                            scope.launch {
+                                                snackbarHostState.showSnackbar("Synchronized poll tallies with server cluster.")
+                                            }
+                                        }
+                                    },
+                                ) {
+                                    Text("🔄", fontSize = 18.sp)
+                                }
+                                IconButton(
+                                    onClick = {
+                                        notifier.requestPermission()
+                                        notifier.sendNotification(
+                                            title = "BigBoss Voting Active",
+                                            message = "Voting lines are currently open! You have $dailyVotesRemaining votes remaining.",
+                                        )
+                                        scope.launch {
+                                            snackbarHostState.showSnackbar("Notification sent! Test alarm on your device.")
+                                        }
+                                    },
+                                ) {
+                                    Text("🔔", fontSize = 18.sp)
+                                }
+                            },
+                            colors = TopAppBarDefaults.topAppBarColors(
+                                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                titleContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            ),
+                        )
+                    },
+                    bottomBar = {
+                        // Show Bottom Navigation only on compact screens (phones & folded foldables)
+                        if (!isExpandedScreen && !isMediumScreen) {
+                            NavigationBar(
+                                containerColor = MaterialTheme.colorScheme.surface,
+                            ) {
+                                AppTab.entries.forEach { tab ->
+                                    NavigationBarItem(
+                                        selected = selectedTab == tab,
+                                        onClick = { selectedTab = tab },
+                                        icon = { Text(tab.icon, fontSize = 20.sp) },
+                                        label = { Text(tab.title) },
+                                    )
+                                }
+                            }
                         }
                     },
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.primaryContainer,
-                        titleContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    ),
-                )
-            },
-            bottomBar = {
-                NavigationBar(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                ) {
-                    AppTab.entries.forEach { tab ->
-                        NavigationBarItem(
-                            selected = selectedTab == tab,
-                            onClick = { selectedTab = tab },
-                            icon = { Text(tab.icon, fontSize = 20.sp) },
-                            label = { Text(tab.title) },
-                        )
-                    }
-                }
-            },
-            floatingActionButton = {
-                if (selectedTab == AppTab.REMINDERS) {
-                    FloatingActionButton(
-                        onClick = { openCreateDialog() },
-                        containerColor = MaterialTheme.colorScheme.primary,
+                    floatingActionButton = {
+                        if (selectedTab == AppTab.REMINDERS) {
+                            FloatingActionButton(
+                                onClick = { openCreateDialog() },
+                                containerColor = MaterialTheme.colorScheme.primary,
+                            ) {
+                                Text("+", style = MaterialTheme.typography.headlineMedium, color = Color.White)
+                            }
+                        }
+                    },
+                ) { innerPadding ->
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(innerPadding)
+                            .background(MaterialTheme.colorScheme.background),
                     ) {
-                        Text("+", style = MaterialTheme.typography.headlineMedium, color = Color.White)
-                    }
-                }
-            },
-        ) { innerPadding ->
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-                    .background(MaterialTheme.colorScheme.background),
-            ) {
-                when (selectedTab) {
-                    AppTab.VOTING -> {
-                        VotingScreenContent(
-                            contestants = contestants,
-                            dailyVotesRemaining = dailyVotesRemaining,
-                            userVoteHistory = userVoteHistory,
-                            activeFilter = votingFilter,
-                            onFilterChange = { votingFilter = it },
-                            onVote = { contestant ->
-                                if (dailyVotesRemaining > 0) {
-                                    dailyVotesRemaining -= 1
-                                    userVoteHistory = userVoteHistory.toMutableMap().apply {
-                                        put(contestant.id, (get(contestant.id) ?: 0) + 1)
-                                    }
-                                    contestants = contestants.map {
-                                        if (it.id == contestant.id) it.copy(votes = it.votes + 1) else it
-                                    }
-                                    notifier.sendNotification(
-                                        title = "Vote Confirmed! 🗳️",
-                                        message = "You voted for ${contestant.name}. ($dailyVotesRemaining daily votes left)",
-                                    )
-                                    scope.launch {
-                                        snackbarHostState.showSnackbar("Voted for ${contestant.name}! ($dailyVotesRemaining left today)")
-                                    }
-                                } else {
-                                    scope.launch {
-                                        snackbarHostState.showSnackbar("Daily vote limit reached! Resets tomorrow.")
-                                    }
-                                }
-                            },
-                            onResetVotes = {
-                                dailyVotesRemaining = 10
-                                scope.launch {
-                                    snackbarHostState.showSnackbar("Daily votes reset to 10 for testing.")
-                                }
-                            },
-                            onCheer = { contestant ->
-                                notifier.sendNotification(
-                                    title = "Fan Cheer Sent! 🦁",
-                                    message = "Cheered for ${contestant.name} (${contestant.alias})!",
-                                )
-                                scope.launch {
-                                    snackbarHostState.showSnackbar("Cheered for ${contestant.name}!")
-                                }
-                            },
-                            onScheduleVotingDeadlineAlarm = { seconds ->
-                                val alarmId = "alarm_voting_deadline_${kotlin.random.Random.nextLong(1000000, 9999999)}"
-                                notifier.scheduleAlarm(
-                                    id = alarmId,
-                                    title = "⏰ BigBoss Voting Deadline Alert",
-                                    message = "Voting lines close in 15 minutes! Use your remaining $dailyVotesRemaining votes now.",
-                                    delaySeconds = seconds,
-                                )
-                                scope.launch {
-                                    snackbarHostState.showSnackbar("Voting deadline alarm scheduled for ${seconds}s!")
-                                }
-                            },
-                        )
-                    }
+                        when (selectedTab) {
+                            AppTab.VOTING -> {
+                                AdaptiveVotingHub(
+                                    isExpandedScreen = isExpandedScreen,
+                                    isMediumScreen = isMediumScreen,
+                                    contestants = contestants,
+                                    selectedContestantId = selectedContestantId,
+                                    onSelectContestant = { selectedContestantId = it },
+                                    dailyVotesRemaining = dailyVotesRemaining,
+                                    userVoteHistory = userVoteHistory,
+                                    activeFilter = votingFilter,
+                                    syncLogs = syncLogs,
+                                    onFilterChange = { votingFilter = it },
+                                    onVote = { contestant ->
+                                        if (dailyVotesRemaining > 0) {
+                                            val newRemaining = dailyVotesRemaining - 1
+                                            dailyVotesRemaining = newRemaining
+                                            repository.saveDailyVotesRemaining(newRemaining)
 
-                    AppTab.LEADERBOARD -> {
-                        LeaderboardScreenContent(
-                            contestants = contestants,
-                            onScheduleEvictionAlert = { delaySeconds ->
-                                val alarmId = "alarm_eviction_${kotlin.random.Random.nextLong(1000000, 9999999)}"
-                                notifier.scheduleAlarm(
-                                    id = alarmId,
-                                    title = "🚨 BigBoss Weekend Ka Vaar Elimination",
-                                    message = "Elimination results are being announced by Bigg Boss now!",
-                                    delaySeconds = delaySeconds,
-                                )
-                                scope.launch {
-                                    snackbarHostState.showSnackbar("Eviction alert scheduled (${delaySeconds}s timer)!")
-                                }
-                            },
-                        )
-                    }
+                                            val updatedUserVotes = repository.incrementUserVote(contestant.id)
+                                            userVoteHistory = userVoteHistory.toMutableMap().apply {
+                                                put(contestant.id, updatedUserVotes)
+                                            }
 
-                    AppTab.REMINDERS -> {
-                        NotesScreenContent(
-                            tasks = tasks,
-                            searchQuery = taskSearchQuery,
-                            filterTab = taskFilterTab,
-                            onSearchQueryChange = { taskSearchQuery = it },
-                            onFilterTabChange = { taskFilterTab = it },
-                            onToggleComplete = { task ->
-                                tasks = tasks.map {
-                                    if (it.id == task.id) it.copy(isCompleted = !it.isCompleted) else it
-                                }
-                            },
-                            onEdit = { openEditDialog(it) },
-                            onDelete = { task ->
-                                if (task.isAlarmScheduled) {
-                                    notifier.cancelAlarm(task.id)
-                                }
-                                tasks = tasks.filterNot { it.id == task.id }
-                                scope.launch {
-                                    snackbarHostState.showSnackbar("Deleted note: ${task.title}")
-                                }
-                            },
-                            onNotifyNow = { task ->
-                                notifier.sendNotification(
-                                    title = "Reminder: ${task.title}",
-                                    message = task.description.ifBlank { "Don't miss today's Bigg Boss episode!" },
+                                            val newTotalVotes = contestant.votes + 1
+                                            repository.saveContestantVote(contestant.id, newTotalVotes)
+                                            contestants = repository.loadContestants()
+
+                                            notifier.sendNotification(
+                                                title = "Vote Confirmed! 🗳️",
+                                                message = "You voted for ${contestant.name}. ($dailyVotesRemaining daily votes left)",
+                                            )
+                                            scope.launch {
+                                                snackbarHostState.showSnackbar("Voted for ${contestant.name}! ($dailyVotesRemaining left today)")
+                                            }
+                                        } else {
+                                            scope.launch {
+                                                snackbarHostState.showSnackbar("Daily vote limit reached! Resets tomorrow.")
+                                            }
+                                        }
+                                    },
+                                    onResetVotes = {
+                                        repository.resetDailyVotes()
+                                        dailyVotesRemaining = 10
+                                        scope.launch {
+                                            snackbarHostState.showSnackbar("Daily votes reset to 10 and persisted.")
+                                        }
+                                    },
+                                    onCheer = { contestant ->
+                                        notifier.sendNotification(
+                                            title = "Fan Cheer Sent! 🦁",
+                                            message = "Cheered for ${contestant.name} (${contestant.alias})!",
+                                        )
+                                        scope.launch {
+                                            snackbarHostState.showSnackbar("Cheered for ${contestant.name}!")
+                                        }
+                                    },
+                                    onScheduleVotingDeadlineAlarm = { seconds ->
+                                        val alarmId = "alarm_voting_deadline_${kotlin.random.Random.nextLong(1000000, 9999999)}"
+                                        notifier.scheduleAlarm(
+                                            id = alarmId,
+                                            title = "⏰ BigBoss Voting Deadline Alert",
+                                            message = "Voting lines close in 15 minutes! Use your remaining $dailyVotesRemaining votes now.",
+                                            delaySeconds = seconds,
+                                        )
+                                        scope.launch {
+                                            snackbarHostState.showSnackbar("Voting deadline alarm scheduled for ${seconds}s!")
+                                        }
+                                    },
                                 )
-                            },
-                            onAddQuickPreset = { title, desc, category, delaySec ->
-                                val newTask = NoteTask(
-                                    id = "task_preset_${kotlin.random.Random.nextLong(1000000, 9999999)}",
-                                    title = title,
-                                    description = desc,
-                                    category = category,
-                                    timerDelaySeconds = delaySec,
-                                    isAlarmScheduled = delaySec > 0,
+                            }
+
+                            AppTab.LEADERBOARD -> {
+                                LeaderboardScreenContent(
+                                    isExpanded = isExpandedScreen,
+                                    contestants = contestants,
+                                    onScheduleEvictionAlert = { delaySeconds ->
+                                        val alarmId = "alarm_eviction_${kotlin.random.Random.nextLong(1000000, 9999999)}"
+                                        notifier.scheduleAlarm(
+                                            id = alarmId,
+                                            title = "🚨 BigBoss Weekend Ka Vaar Elimination",
+                                            message = "Elimination results are being announced by Bigg Boss now!",
+                                            delaySeconds = delaySeconds,
+                                        )
+                                        scope.launch {
+                                            snackbarHostState.showSnackbar("Eviction alert scheduled (${delaySeconds}s timer)!")
+                                        }
+                                    },
                                 )
-                                if (delaySec > 0) {
-                                    notifier.scheduleAlarm(
-                                        id = newTask.id,
-                                        title = "⏰ $title",
-                                        message = desc,
-                                        delaySeconds = delaySec,
-                                    )
-                                }
-                                tasks = listOf(newTask) + tasks
-                                scope.launch {
-                                    snackbarHostState.showSnackbar("Added preset: $title with ${delaySec}s alarm!")
-                                }
-                            },
-                        )
+                            }
+
+                            AppTab.REMINDERS -> {
+                                NotesScreenContent(
+                                    isExpanded = isExpandedScreen,
+                                    tasks = tasks,
+                                    searchQuery = taskSearchQuery,
+                                    filterTab = taskFilterTab,
+                                    onSearchQueryChange = { taskSearchQuery = it },
+                                    onFilterTabChange = { taskFilterTab = it },
+                                    onToggleComplete = { task ->
+                                        val updatedTasks = tasks.map {
+                                            if (it.id == task.id) it.copy(isCompleted = !it.isCompleted) else it
+                                        }
+                                        tasks = updatedTasks
+                                        repository.saveNotes(updatedTasks)
+                                    },
+                                    onEdit = { openEditDialog(it) },
+                                    onDelete = { task ->
+                                        if (task.isAlarmScheduled) {
+                                            notifier.cancelAlarm(task.id)
+                                        }
+                                        repository.deleteNote(task.id)
+                                        tasks = repository.loadNotes()
+                                        scope.launch {
+                                            snackbarHostState.showSnackbar("Deleted note: ${task.title}")
+                                        }
+                                    },
+                                    onNotifyNow = { task ->
+                                        notifier.sendNotification(
+                                            title = "Reminder: ${task.title}",
+                                            message = task.description.ifBlank { "Don't miss today's Bigg Boss episode!" },
+                                        )
+                                    },
+                                    onAddQuickPreset = { title, desc, category, delaySec ->
+                                        val newTask = NoteTask(
+                                            id = "task_preset_${kotlin.random.Random.nextLong(1000000, 9999999)}",
+                                            title = title,
+                                            description = desc,
+                                            category = category,
+                                            timerDelaySeconds = delaySec,
+                                            isAlarmScheduled = delaySec > 0,
+                                        )
+                                        if (delaySec > 0) {
+                                            notifier.scheduleAlarm(
+                                                id = newTask.id,
+                                                title = "⏰ $title",
+                                                message = desc,
+                                                delaySeconds = delaySec,
+                                            )
+                                        }
+                                        val updated = listOf(newTask) + tasks
+                                        tasks = updated
+                                        repository.saveNotes(updated)
+                                        scope.launch {
+                                            snackbarHostState.showSnackbar("Added preset: $title with ${delaySec}s alarm!")
+                                        }
+                                    },
+                                )
+                            }
+                        }
                     }
                 }
             }
         }
 
         if (showAddEditDialog) {
-            val isEditing = editingTask != null
+            val isEditing = editingTaskId != null
             val dialogTitle = if (isEditing) "Edit Show Note / Alarm" else "Add New Show Note / Alarm"
             val timerOptions = listOf(
                 10 to "10 Sec",
@@ -453,15 +555,18 @@ fun App() {
                     Button(
                         onClick = {
                             if (taskTitle.isNotBlank()) {
-                                val currentId = editingTask?.id
+                                val currentId = editingTaskId
                                     ?: "task_${kotlin.random.Random.nextLong(1000000, 9999999)}"
+
+                                val currentTasks = repository.loadNotes()
+                                val oldTask = currentTasks.firstOrNull { it.id == currentId }
 
                                 val updatedTask = NoteTask(
                                     id = currentId,
                                     title = taskTitle.trim(),
                                     description = taskDescription.trim(),
                                     category = taskCategory,
-                                    isCompleted = editingTask?.isCompleted ?: false,
+                                    isCompleted = oldTask?.isCompleted ?: false,
                                     timerDelaySeconds = if (enableAlarm) selectedTimerSeconds else 0,
                                     isAlarmScheduled = enableAlarm,
                                 )
@@ -473,16 +578,18 @@ fun App() {
                                         message = updatedTask.description.ifBlank { "Scheduled show reminder timer finished!" },
                                         delaySeconds = selectedTimerSeconds,
                                     )
-                                } else if (editingTask?.isAlarmScheduled == true) {
+                                } else if (oldTask?.isAlarmScheduled == true) {
                                     notifier.cancelAlarm(currentId)
                                 }
 
-                                tasks = if (isEditing) {
-                                    tasks.map { if (it.id == currentId) updatedTask else it }
+                                val updatedList = if (isEditing) {
+                                    currentTasks.map { if (it.id == currentId) updatedTask else it }
                                 } else {
-                                    listOf(updatedTask) + tasks
+                                    listOf(updatedTask) + currentTasks
                                 }
 
+                                repository.saveNotes(updatedList)
+                                tasks = updatedList
                                 showAddEditDialog = false
                             }
                         },
@@ -500,12 +607,19 @@ fun App() {
     }
 }
 
+// --- Adaptive Layout Component: Multi-Pane & Adaptive Grid ---
+
 @Composable
-fun VotingScreenContent(
+fun AdaptiveVotingHub(
+    isExpandedScreen: Boolean,
+    isMediumScreen: Boolean,
     contestants: List<Contestant>,
+    selectedContestantId: String,
+    onSelectContestant: (String) -> Unit,
     dailyVotesRemaining: Int,
     userVoteHistory: Map<String, Int>,
     activeFilter: String,
+    syncLogs: List<SyncAuditLog>,
     onFilterChange: (String) -> Unit,
     onVote: (Contestant) -> Unit,
     onResetVotes: () -> Unit,
@@ -519,112 +633,294 @@ fun VotingScreenContent(
         else -> contestants
     }
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        item {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                ),
+    val selectedContestant = contestants.firstOrNull { it.id == selectedContestantId }
+        ?: contestants.firstOrNull()
+
+    if (isExpandedScreen) {
+        // Multi-Pane Two-Column Layout for Desktop / Tablets / Unfolded Foldables
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            // Left Pane: Contestant List & Quick Actions (takes 60% of screen)
+            Column(
+                modifier = Modifier
+                    .weight(0.58f)
+                    .fillMaxHeight(),
             ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column {
-                            Text(
-                                "Weekly Eviction Vote",
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                            )
-                            Text(
-                                "Lines Close: Saturday 11:59 PM",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
-                            )
-                        }
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(MaterialTheme.colorScheme.secondary)
-                                .padding(horizontal = 12.dp, vertical = 6.dp),
-                        ) {
-                            Text(
-                                "$dailyVotesRemaining Votes Left",
-                                color = Color.White,
-                                fontWeight = FontWeight.Bold,
-                                style = MaterialTheme.typography.labelMedium,
-                            )
-                        }
+                VotingHeaderCard(
+                    dailyVotesRemaining = dailyVotesRemaining,
+                    onScheduleVotingDeadlineAlarm = onScheduleVotingDeadlineAlarm,
+                    onResetVotes = onResetVotes,
+                )
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                FilterRow(
+                    contestants = contestants,
+                    activeFilter = activeFilter,
+                    onFilterChange = onFilterChange,
+                )
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    items(filteredContestants, key = { it.id }) { contestant ->
+                        val isSelected = contestant.id == selectedContestant?.id
+                        val percentage = (contestant.votes.toFloat() / totalVotes.toFloat())
+                        val userVotesForThis = userVoteHistory[contestant.id] ?: 0
+
+                        ContestantVotingCard(
+                            contestant = contestant,
+                            votePercentage = percentage,
+                            userVotes = userVotesForThis,
+                            canVote = (dailyVotesRemaining > 0) && contestant.isNominated,
+                            isSelected = isSelected,
+                            onCardClick = { onSelectContestant(contestant.id) },
+                            onVote = { onVote(contestant) },
+                            onCheer = { onCheer(contestant) },
+                        )
                     }
+                }
+            }
 
-                    Spacer(modifier = Modifier.height(12.dp))
+            VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Button(
-                            onClick = { onScheduleVotingDeadlineAlarm(30) },
-                            modifier = Modifier.weight(1f),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.primary,
-                            ),
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+            // Right Pane: Detail Inspection & Live Sync Audit Feed
+            Column(
+                modifier = Modifier
+                    .weight(0.42f)
+                    .fillMaxHeight()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                if (selectedContestant != null) {
+                    ContestantDetailPane(
+                        contestant = selectedContestant,
+                        totalVotes = totalVotes,
+                        userVotes = userVoteHistory[selectedContestant.id] ?: 0,
+                        canVote = (dailyVotesRemaining > 0) && selectedContestant.isNominated,
+                        onVote = { onVote(selectedContestant) },
+                        onCheer = { onCheer(selectedContestant) },
+                    )
+                }
+
+                // Realtime Sync Audit Stream Card
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                    ),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.fillMaxWidth(),
                         ) {
-                            Text("⏰ 30s Deadline Alarm", fontSize = 12.sp)
+                            Text(
+                                "📡 Live WebSocket Feed",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Badge(containerColor = MaterialTheme.colorScheme.primaryContainer) {
+                                Text("Realtime Sync", color = MaterialTheme.colorScheme.onPrimaryContainer, fontSize = 11.sp)
+                            }
                         }
 
-                        TextButton(
-                            onClick = onResetVotes,
-                        ) {
-                            Text("Reset (10)", fontSize = 12.sp)
+                        Text(
+                            "Incoming server updates & public voting batches:",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        if (syncLogs.isEmpty()) {
+                            Text(
+                                "Connecting to websocket server...",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        } else {
+                            syncLogs.take(8).forEach { log ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 4.dp),
+                                    verticalAlignment = Alignment.Top,
+                                ) {
+                                    Text(
+                                        if (log.isIncoming) "⬇️" else "⬆️",
+                                        fontSize = 12.sp,
+                                        modifier = Modifier.padding(top = 2.dp),
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Column {
+                                        Text(
+                                            log.message,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            fontSize = 12.sp,
+                                        )
+                                        Text(
+                                            log.timestampFormatted,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                                            fontSize = 10.sp,
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
             }
         }
+    } else {
+        // Single-Column / Adaptive Grid for Phones and Foldable Half-Screen
+        LazyVerticalGrid(
+            columns = if (isMediumScreen) GridCells.Fixed(2) else GridCells.Fixed(1),
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                VotingHeaderCard(
+                    dailyVotesRemaining = dailyVotesRemaining,
+                    onScheduleVotingDeadlineAlarm = onScheduleVotingDeadlineAlarm,
+                    onResetVotes = onResetVotes,
+                )
+            }
 
-        item {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                FilterRow(
+                    contestants = contestants,
+                    activeFilter = activeFilter,
+                    onFilterChange = onFilterChange,
+                )
+            }
+
+            items(filteredContestants, key = { it.id }) { contestant ->
+                val percentage = (contestant.votes.toFloat() / totalVotes.toFloat())
+                val userVotesForThis = userVoteHistory[contestant.id] ?: 0
+
+                ContestantVotingCard(
+                    contestant = contestant,
+                    votePercentage = percentage,
+                    userVotes = userVotesForThis,
+                    canVote = (dailyVotesRemaining > 0) && contestant.isNominated,
+                    isSelected = false,
+                    onCardClick = {},
+                    onVote = { onVote(contestant) },
+                    onCheer = { onCheer(contestant) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun VotingHeaderCard(
+    dailyVotesRemaining: Int,
+    onScheduleVotingDeadlineAlarm: (Int) -> Unit,
+    onResetVotes: () -> Unit,
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.primaryContainer,
+        ),
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column {
+                    Text(
+                        "Weekly Eviction Vote",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    )
+                    Text(
+                        "Lines Close: Saturday 11:59 PM (Offline Persistence Active)",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(MaterialTheme.colorScheme.secondary)
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                ) {
+                    Text(
+                        "$dailyVotesRemaining Votes Left",
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                listOf("All", "Nominated", "Safe").forEach { filter ->
-                    FilterChip(
-                        selected = activeFilter == filter,
-                        onClick = { onFilterChange(filter) },
-                        label = {
-                            val count = when (filter) {
-                                "Nominated" -> contestants.count { it.isNominated }
-                                "Safe" -> contestants.count { !it.isNominated }
-                                else -> contestants.size
-                            }
-                            Text("$filter ($count)")
-                        },
-                    )
+                Button(
+                    onClick = { onScheduleVotingDeadlineAlarm(30) },
+                    modifier = Modifier.weight(1f),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                    ),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                ) {
+                    Text("⏰ 30s Deadline Alarm", fontSize = 12.sp)
+                }
+
+                TextButton(
+                    onClick = onResetVotes,
+                ) {
+                    Text("Reset (10)", fontSize = 12.sp)
                 }
             }
         }
+    }
+}
 
-        items(filteredContestants, key = { it.id }) { contestant ->
-            val percentage = (contestant.votes.toFloat() / totalVotes.toFloat())
-            val userVotesForThis = userVoteHistory[contestant.id] ?: 0
-
-            ContestantVotingCard(
-                contestant = contestant,
-                votePercentage = percentage,
-                userVotes = userVotesForThis,
-                canVote = dailyVotesRemaining > 0 && contestant.isNominated,
-                onVote = { onVote(contestant) },
-                onCheer = { onCheer(contestant) },
+@Composable
+fun FilterRow(
+    contestants: List<Contestant>,
+    activeFilter: String,
+    onFilterChange: (String) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        listOf("All", "Nominated", "Safe").forEach { filter ->
+            FilterChip(
+                selected = activeFilter == filter,
+                onClick = { onFilterChange(filter) },
+                label = {
+                    val count = when (filter) {
+                        "Nominated" -> contestants.count { it.isNominated }
+                        "Safe" -> contestants.count { !it.isNominated }
+                        else -> contestants.size
+                    }
+                    Text("$filter ($count)")
+                },
             )
         }
     }
@@ -636,19 +932,25 @@ fun ContestantVotingCard(
     votePercentage: Float,
     userVotes: Int,
     canVote: Boolean,
+    isSelected: Boolean,
+    onCardClick: () -> Unit,
     onVote: () -> Unit,
     onCheer: () -> Unit,
 ) {
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onCardClick() },
         colors = CardDefaults.cardColors(
-            containerColor = if (contestant.isNominated) {
+            containerColor = if (isSelected) {
+                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+            } else if (contestant.isNominated) {
                 MaterialTheme.colorScheme.surface
             } else {
                 MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
             },
         ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = if (isSelected) 4.dp else 2.dp),
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(
@@ -677,7 +979,7 @@ fun ContestantVotingCard(
                         Spacer(modifier = Modifier.width(6.dp))
                         if (userVotes > 0) {
                             Badge(containerColor = MaterialTheme.colorScheme.primary) {
-                                Text("$userVotes votes by you", fontSize = 10.sp, color = Color.White)
+                                Text("$userVotes by you", fontSize = 10.sp, color = Color.White)
                             }
                         }
                     }
@@ -725,6 +1027,8 @@ fun ContestantVotingCard(
                     contestant.bio,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.9f),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
 
@@ -790,7 +1094,145 @@ fun ContestantVotingCard(
 }
 
 @Composable
+fun ContestantDetailPane(
+    contestant: Contestant,
+    totalVotes: Int,
+    userVotes: Int,
+    canVote: Boolean,
+    onVote: () -> Unit,
+    onCheer: () -> Unit,
+) {
+    val percentage = (contestant.votes.toFloat() / totalVotes.toFloat())
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface,
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+    ) {
+        Column(modifier = Modifier.padding(18.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(68.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primaryContainer),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(contestant.avatarEmoji, fontSize = 36.sp)
+                }
+
+                Spacer(modifier = Modifier.width(14.dp))
+
+                Column {
+                    Text(
+                        contestant.name,
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        "${contestant.alias} • ${contestant.profession}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    if (contestant.isNominated) {
+                        Text(
+                            "⚠️ NOMINATED FOR EVICTION",
+                            color = MaterialTheme.colorScheme.error,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp,
+                        )
+                    } else {
+                        Text(
+                            "🛡️ IMMUNE / CURRENT CAPTAIN",
+                            color = Color(0xFF2E7D32),
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp,
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            Text("Contestant Biography & House Strategy", fontWeight = FontWeight.SemiBold)
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                contestant.bio,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            Card(
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                ),
+            ) {
+                Column(modifier = Modifier.padding(12.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text("Public Vote Count", style = MaterialTheme.typography.bodySmall)
+                        Text("${contestant.votes} votes", fontWeight = FontWeight.Bold)
+                    }
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text("Your Contributions", style = MaterialTheme.typography.bodySmall)
+                        Text("$userVotes votes", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
+                    LinearProgressIndicator(
+                        progress = { percentage },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(8.dp)
+                            .clip(RoundedCornerShape(4.dp)),
+                        color = if (contestant.isNominated) MaterialTheme.colorScheme.primary else Color(0xFF4CAF50),
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Button(
+                    onClick = onVote,
+                    enabled = canVote,
+                    modifier = Modifier.weight(1f),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                    ),
+                ) {
+                    Text(if (contestant.isNominated) "Cast Vote 🗳️" else "Immune")
+                }
+
+                Button(
+                    onClick = onCheer,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.secondary,
+                    ),
+                ) {
+                    Text("Fan Cheer 🦁")
+                }
+            }
+        }
+    }
+}
+
+@Composable
 fun LeaderboardScreenContent(
+    isExpanded: Boolean,
     contestants: List<Contestant>,
     onScheduleEvictionAlert: (Int) -> Unit,
 ) {
@@ -972,6 +1414,7 @@ fun LeaderboardScreenContent(
 
 @Composable
 fun NotesScreenContent(
+    isExpanded: Boolean,
     tasks: List<NoteTask>,
     searchQuery: String,
     filterTab: String,
@@ -1033,7 +1476,7 @@ fun NotesScreenContent(
             ) {
                 Column(modifier = Modifier.padding(12.dp)) {
                     Text(
-                        "Quick Show Alarms & Presets",
+                        "Quick Show Alarms & Presets (Saved to Disk)",
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSecondaryContainer,
