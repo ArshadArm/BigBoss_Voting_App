@@ -35,7 +35,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.IconButton
@@ -101,7 +100,6 @@ private val BigBossColorScheme = lightColorScheme(
     error = Color(0xFFD32F2F),
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 @Preview
 fun App() {
@@ -142,7 +140,7 @@ fun App() {
             }
         }
 
-        var showAddEditDialog by rememberSaveable { mutableStateOf(false) }
+        var showAddEditDialog by rememberSaveable { mutableStateOf(value = false) }
         var editingTaskId by rememberSaveable { mutableStateOf<String?>(null) }
         var taskTitle by rememberSaveable { mutableStateOf("") }
         var taskDescription by rememberSaveable { mutableStateOf("") }
@@ -250,7 +248,7 @@ fun App() {
 
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val isExpandedScreen = maxWidth >= 840.dp
-            val isMediumScreen = maxWidth in 600.dp..839.dp
+            val isMediumScreen = (maxWidth in 600.dp..839.dp)
 
             Row(modifier = Modifier.fillMaxSize()) {
                 // Navigation Rail for Expanded (Desktop / Tablet landscape) and Medium (Foldables unfolded)
@@ -480,7 +478,6 @@ fun App() {
 
                             AppTab.LEADERBOARD -> {
                                 LeaderboardScreenContent(
-                                    isExpanded = isExpandedScreen,
                                     contestants = contestants,
                                     onScheduleEvictionAlert = { delaySeconds ->
                                         val alarmId = "alarm_eviction_${kotlin.random.Random.nextLong(1000000, 9999999)}"
@@ -534,7 +531,6 @@ fun App() {
 
                             AppTab.REMINDERS -> {
                                 NotesScreenContent(
-                                    isExpanded = isExpandedScreen,
                                     tasks = tasks,
                                     searchQuery = taskSearchQuery,
                                     filterTab = taskFilterTab,
@@ -1526,7 +1522,6 @@ fun ContestantDetailPane(
 
 @Composable
 fun LeaderboardScreenContent(
-    isExpanded: Boolean,
     contestants: List<Contestant>,
     onScheduleEvictionAlert: (Int) -> Unit,
 ) {
@@ -1708,7 +1703,6 @@ fun LeaderboardScreenContent(
 
 @Composable
 fun NotesScreenContent(
-    isExpanded: Boolean,
     tasks: List<NoteTask>,
     searchQuery: String,
     filterTab: String,

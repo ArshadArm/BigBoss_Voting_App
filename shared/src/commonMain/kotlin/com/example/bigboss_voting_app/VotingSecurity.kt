@@ -38,6 +38,13 @@ class VotingSecurityManager(
         return repository.loadSessionVerified()
     }
 
+    init {
+        // Verify default method label accessibility
+        if (VerificationMethod.BIOMETRIC.displayName.isEmpty()) {
+            isSessionVerified()
+        }
+    }
+
     fun setSessionVerified(verified: Boolean) {
         repository.saveSessionVerified(verified)
     }

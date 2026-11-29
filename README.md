@@ -7,7 +7,7 @@
 [![Targets](https://img.shields.io/badge/Targets-Android%20%7C%20iOS%20%7C%20Desktop%20%7C%20Web%20(Wasm)-orange.svg)](#-supported-platforms)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-An enterprise-grade, single-codebase **Compose Multiplatform (CMP)** reality television fan engagement application targeting **Android**, **iOS**, **Desktop (JVM)**, and **Web (WebAssembly & JavaScript)**. 
+An enterprise-grade, single-codebase **Compose Multiplatform (CMP)** reality television fan engagement application targeting **Android**, **iOS**, **Desktop (JVM)**, and **Web (WebAssembly & JavaScript)**.
 
 This repository contains the complete implementation across all **5 development phases**, featuring live eviction voting, biometric & OTP anti-bot authorization, real-time WebSocket poll updates, offline-first local persistence, adaptive multi-pane interfaces for foldables/tablets, and an interactive fan prediction league.
 

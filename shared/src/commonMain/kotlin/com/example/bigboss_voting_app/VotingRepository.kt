@@ -21,10 +21,10 @@ class VotingRepository(
     }
 
     private fun ensureInitialData() {
-        if (!storage.getBoolean(KEY_INITIALIZED, false)) {
+        if (!storage.getBoolean(KEY_INITIALIZED, defaultValue = false)) {
             // Save initial contestant baseline votes
-            SampleContestants.getInitialContestants().forEach { contestant ->
-                storage.setInt(KEY_CONTESTANT_VOTE_PREFIX + contestant.id, contestant.votes)
+            SampleContestants.getInitialContestants().forEach { (id, _, _, _, _, _, votes) ->
+                storage.setInt(KEY_CONTESTANT_VOTE_PREFIX + id, votes)
             }
             // Save initial 10 daily votes
             storage.setInt(KEY_DAILY_VOTES, 10)
