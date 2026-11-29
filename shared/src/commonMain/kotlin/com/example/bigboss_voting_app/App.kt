@@ -81,6 +81,7 @@ import kotlinx.coroutines.launch
 enum class AppTab(val title: String, val icon: String) {
     VOTING("Voting Hub", "🗳️"),
     LEADERBOARD("Poll Analytics", "📊"),
+    PREDICTIONS("Fan League", "🏆"),
     REMINDERS("Show Alarms", "⏰"),
 }
 
@@ -159,6 +160,17 @@ fun App() {
         var otpInput by rememberSaveable { mutableStateOf("") }
         var otpError by rememberSaveable { mutableStateOf("") }
         var isStrictMode by rememberSaveable { mutableStateOf(securityManager.isStrictModeEnabled) }
+
+        // Phase 5: Fan Prediction League State
+        var fanScore by rememberSaveable { mutableIntStateOf(repository.loadFanScore()) }
+        var predictions by remember {
+            mutableStateOf(
+                SamplePredictions.getInitialPredictions().map { pred ->
+                    val savedAnswer = repository.loadPredictionAnswer(pred.id)
+                    if (savedAnswer != null) pred.copy(userSelectedOption = savedAnswer) else pred
+                },
+            )
+        }
 
         fun executeConfirmedVote(contestant: Contestant) {
             if (dailyVotesRemaining > 0) {
@@ -480,6 +492,41 @@ fun App() {
                                         )
                                         scope.launch {
                                             snackbarHostState.showSnackbar("Eviction alert scheduled (${delaySeconds}s timer)!")
+                                        }
+                                    },
+                                )
+                            }
+
+                            AppTab.PREDICTIONS -> {
+                                FanPredictionLeagueContent(
+                                    fanScore = fanScore,
+                                    predictions = predictions,
+                                    onSelectAnswer = { predId, selectedOpt ->
+                                        predictions = predictions.map { p ->
+                                            if (p.id == predId) {
+                                                val isFirstVote = p.userSelectedOption == null
+                                                if (isFirstVote) {
+                                                    val newScore = fanScore + p.pointsReward
+                                                    fanScore = newScore
+                                                    repository.saveFanScore(newScore)
+                                                    scope.launch {
+                                                        snackbarHostState.showSnackbar("+${p.pointsReward} Points Earned! Total Score: $newScore")
+                                                    }
+                                                }
+                                                repository.savePredictionAnswer(predId, selectedOpt)
+                                                p.copy(userSelectedOption = selectedOpt)
+                                            } else p
+                                        }
+                                    },
+                                    onResetPredictions = {
+                                        fanScore = 480
+                                        repository.saveFanScore(480)
+                                        predictions = SamplePredictions.getInitialPredictions().map { p ->
+                                            repository.savePredictionAnswer(p.id, "")
+                                            p.copy(userSelectedOption = null)
+                                        }
+                                        scope.launch {
+                                            snackbarHostState.showSnackbar("Fan League predictions reset!")
                                         }
                                     },
                                 )
@@ -1896,3 +1943,223 @@ fun TaskCard(
         }
     }
 }
+
+// --- Phase 5: Fan Prediction League & Season Leaderboard Composable ---
+
+@Composable
+fun FanPredictionLeagueContent(
+    fanScore: Int,
+    predictions: List<FanPrediction>,
+    onSelectAnswer: (String, String) -> Unit,
+    onResetPredictions: () -> Unit,
+) {
+    val leaderboard = remember { SamplePredictions.getSeasonLeaderboard() }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                ),
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column {
+                            Text(
+                                "🏆 Fan Prediction League",
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            )
+                            Text(
+                                "Predict weekly task & eviction outcomes to earn season points!",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(MaterialTheme.colorScheme.secondary)
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                        ) {
+                            Text(
+                                "$fanScore Pts",
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold,
+                                style = MaterialTheme.typography.labelMedium,
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            "Tier: 🌟 Rising Analyst (Rank #6)",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        TextButton(onClick = onResetPredictions) {
+                            Text("Reset Answers", fontSize = 12.sp)
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            Text(
+                "Active Episode Prediction Questions",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+
+        items(predictions, key = { it.id }) { prediction ->
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                ),
+                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.Top,
+                    ) {
+                        Text(
+                            prediction.question,
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Badge(containerColor = MaterialTheme.colorScheme.secondaryContainer) {
+                            Text(
+                                "+${prediction.pointsReward} Pts",
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                fontSize = 11.sp,
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        prediction.options.forEach { option ->
+                            val isSelected = prediction.userSelectedOption == option
+                            Card(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onSelectAnswer(prediction.id, option) },
+                                colors = CardDefaults.cardColors(
+                                    containerColor = if (isSelected) {
+                                        MaterialTheme.colorScheme.primaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                                    },
+                                ),
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        if (isSelected) "🟢" else "⚪",
+                                        fontSize = 14.sp,
+                                    )
+                                    Spacer(modifier = Modifier.width(10.dp))
+                                    Text(
+                                        option,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                        color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            Spacer(modifier = Modifier.height(10.dp))
+            Text(
+                "Season 18 Top Fan Leaderboard",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+
+        items(leaderboard) { fan ->
+            val isCurrentUser = fan.name.contains("You")
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(
+                    containerColor = if (isCurrentUser) {
+                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)
+                    } else {
+                        MaterialTheme.colorScheme.surface
+                    },
+                ),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        when (fan.rank) {
+                            1 -> "🥇"
+                            2 -> "🥈"
+                            3 -> "🥉"
+                            else -> "#${fan.rank}"
+                        },
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.width(36.dp),
+                    )
+
+                    Text(fan.avatarEmoji, fontSize = 24.sp)
+                    Spacer(modifier = Modifier.width(10.dp))
+
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(fan.name, fontWeight = FontWeight.Bold)
+                        Text(
+                            "${fan.badge} • ${fan.accuracy} accuracy",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+
+                    Text(
+                        "${fan.score} pts",
+                        fontWeight = FontWeight.ExtraBold,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
+        }
+    }
+}
+

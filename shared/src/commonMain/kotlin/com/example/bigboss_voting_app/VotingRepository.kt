@@ -12,6 +12,8 @@ class VotingRepository(
         private const val KEY_INITIALIZED = "bb_repo_initialized_v2"
         private const val KEY_SECURITY_STRICT_MODE = "bb_security_strict_mode"
         private const val KEY_VERIFIED_SESSION = "bb_verified_session_active"
+        private const val KEY_FAN_SCORE = "bb_fan_prediction_score"
+        private const val KEY_PRED_ANSWER_PREFIX = "bb_pred_ans_"
     }
 
     init {
@@ -123,6 +125,25 @@ class VotingRepository(
 
     fun saveSessionVerified(verified: Boolean) {
         storage.setBoolean(KEY_VERIFIED_SESSION, verified)
+    }
+
+    // --- Phase 5: Fan Prediction League Persistence ---
+
+    fun loadFanScore(): Int {
+        return storage.getInt(KEY_FAN_SCORE, 480)
+    }
+
+    fun saveFanScore(score: Int) {
+        storage.setInt(KEY_FAN_SCORE, score)
+    }
+
+    fun loadPredictionAnswer(predictionId: String): String? {
+        val ans = storage.getString(KEY_PRED_ANSWER_PREFIX + predictionId, "")
+        return ans.ifBlank { null }
+    }
+
+    fun savePredictionAnswer(predictionId: String, answer: String) {
+        storage.setString(KEY_PRED_ANSWER_PREFIX + predictionId, answer)
     }
 
     // --- Notes & Alarms Persistence ---
