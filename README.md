@@ -4,12 +4,11 @@
 [![Compose Multiplatform](https://img.shields.io/badge/Compose_Multiplatform-1.12.2-blue.svg?logo=jetpackcompose)](https://www.jetbrains.com/lp/compose-multiplatform/)
 [![Android SDK](https://img.shields.io/badge/Android_SDK-37-green.svg?logo=android)](https://developer.android.com)
 [![Gradle](https://img.shields.io/badge/Gradle-9.1.1-02303A.svg?logo=gradle)](https://gradle.org)
-[![Targets](https://img.shields.io/badge/Targets-Android%20%7C%20iOS%20%7C%20Desktop%20%7C%20Web%20(Wasm)-orange.svg)](#-supported-platforms)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Targets](https://img.shields.io/badge/Targets-Android%20%7C%20iOS%20%7C%20Desktop%20%7C%20Web%20(Wasm)-orange.svg)](#-supported-platforms--hardware-abstractions)
 
-An enterprise-grade, single-codebase **Compose Multiplatform (CMP)** reality television fan engagement application targeting **Android**, **iOS**, **Desktop (JVM)**, and **Web (WebAssembly & JavaScript)**.
+A single-codebase **Compose Multiplatform (CMP)** reality television fan engagement application targeting **Android**, **iOS**, **Desktop (JVM)**, and **Web (WebAssembly & JavaScript)**.
 
-This repository contains the complete implementation across all **5 development phases**, featuring live eviction voting, biometric & OTP anti-bot authorization, real-time WebSocket poll updates, offline-first local persistence, adaptive multi-pane interfaces for foldables/tablets, and an interactive fan prediction league.
+This repository contains the complete implementation across all **5 development phases**: live eviction voting, biometric & OTP anti-bot authorization, real-time WebSocket poll updates, offline-first local persistence, adaptive multi-pane interfaces for foldables/tablets, and an interactive fan prediction league.
 
 ---
 
@@ -18,11 +17,10 @@ This repository contains the complete implementation across all **5 development 
 2. [Complete 5-Phase Implementation Breakdown](#-complete-5-phase-implementation-breakdown)
 3. [Responsive Layouts & Breakpoints](#-responsive-layouts--breakpoints)
 4. [Supported Platforms & Hardware Abstractions](#-supported-platforms--hardware-abstractions)
-5. [Project Directory Layout](#-project-directory-layout)
-6. [User Manual & Step-by-Step Operations](#-user-manual--step-by-step-operations)
-7. [Getting Started & Build Commands](#-getting-started--build-commands)
-8. [Cross-Platform Test Execution](#-cross-platform-test-execution)
-9. [Git & GitHub Publication Workflow](#-git--github-publication-workflow)
+5. [User Manual & Step-by-Step Operations](#-user-manual--step-by-step-operations)
+6. [Getting Started & Build Commands](#-getting-started--build-commands)
+7. [Cross-Platform Test Execution](#-cross-platform-test-execution)
+8. [Git & GitHub Publication Workflow](#-git--github-publication-workflow)
 
 ---
 
@@ -273,9 +271,3 @@ git branch -M main
 # 4. Push to remote origin
 git push origin main
 ```
-
----
-
-## 📄 License
-
-This project is licensed under the [MIT License](LICENSE).
