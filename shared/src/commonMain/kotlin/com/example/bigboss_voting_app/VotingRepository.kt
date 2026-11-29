@@ -1,0 +1,160 @@
+package com.example.bigboss_voting_app
+
+class VotingRepository(
+    private val storage: LocalStorage = getLocalStorage(),
+) {
+    companion object {
+        private const val KEY_DAILY_VOTES = "bb_daily_votes_remaining"
+        private const val KEY_USER_VOTE_PREFIX = "bb_user_vote_"
+        private const val KEY_CONTESTANT_VOTE_PREFIX = "bb_contestant_vote_"
+        private const val KEY_NOTE_IDS = "bb_saved_note_ids"
+        private const val KEY_NOTE_PREFIX = "bb_note_"
+        private const val KEY_INITIALIZED = "bb_repo_initialized_v2"
+    }
+
+    init {
+        ensureInitialData()
+    }
+
+    private fun ensureInitialData() {
+        if (!storage.getBoolean(KEY_INITIALIZED, false)) {
+            // Save initial contestant baseline votes
+            SampleContestants.getInitialContestants().forEach { contestant ->
+                storage.setInt(KEY_CONTESTANT_VOTE_PREFIX + contestant.id, contestant.votes)
+            }
+            // Save initial 10 daily votes
+            storage.setInt(KEY_DAILY_VOTES, 10)
+
+            // Save default starter notes
+            val defaultNotes = listOf(
+                NoteTask(
+                    id = "task_bb_1",
+                    title = "Weekend Ka Vaar Eviction Voting",
+                    description = "Cast all 10 votes before Saturday 9 PM IST when voting lines close!",
+                    category = "Eviction Alert",
+                    isCompleted = false,
+                    timerDelaySeconds = 30,
+                    isAlarmScheduled = true,
+                ),
+                NoteTask(
+                    id = "task_bb_2",
+                    title = "Captaincy Task Performance Review",
+                    description = "Analyze Dr. Ananya's alliance strategy with Aryan and Kabir.",
+                    category = "Show Note",
+                    isCompleted = false,
+                    timerDelaySeconds = 0,
+                    isAlarmScheduled = false,
+                ),
+                NoteTask(
+                    id = "task_bb_3",
+                    title = "Nomination Night Special Discussion",
+                    description = "Check secret nomination twists announced by Bigg Boss.",
+                    category = "Nomination Watch",
+                    isCompleted = true,
+                    timerDelaySeconds = 0,
+                    isAlarmScheduled = false,
+                ),
+            )
+            saveNotes(defaultNotes)
+
+            storage.setBoolean(KEY_INITIALIZED, true)
+        }
+    }
+
+    // --- Contestants & Votes ---
+
+    fun loadContestants(): List<Contestant> {
+        val initialList = SampleContestants.getInitialContestants()
+        return initialList.map { contestant ->
+            val persistedVotes = storage.getInt(KEY_CONTESTANT_VOTE_PREFIX + contestant.id, contestant.votes)
+            contestant.copy(votes = persistedVotes)
+        }
+    }
+
+    fun saveContestantVote(contestantId: String, newVotes: Int) {
+        storage.setInt(KEY_CONTESTANT_VOTE_PREFIX + contestantId, newVotes)
+    }
+
+    fun loadUserVoteHistory(): Map<String, Int> {
+        val result = mutableMapOf<String, Int>()
+        SampleContestants.getInitialContestants().forEach { contestant ->
+            val count = storage.getInt(KEY_USER_VOTE_PREFIX + contestant.id, 0)
+            if (count > 0) {
+                result[contestant.id] = count
+            }
+        }
+        return result
+    }
+
+    fun incrementUserVote(contestantId: String): Int {
+        val current = storage.getInt(KEY_USER_VOTE_PREFIX + contestantId, 0)
+        val updated = current + 1
+        storage.setInt(KEY_USER_VOTE_PREFIX + contestantId, updated)
+        return updated
+    }
+
+    fun loadDailyVotesRemaining(): Int {
+        return storage.getInt(KEY_DAILY_VOTES, 10)
+    }
+
+    fun saveDailyVotesRemaining(remaining: Int) {
+        storage.setInt(KEY_DAILY_VOTES, remaining.coerceAtLeast(0))
+    }
+
+    fun resetDailyVotes() {
+        storage.setInt(KEY_DAILY_VOTES, 10)
+    }
+
+    // --- Notes & Alarms Persistence ---
+
+    fun loadNotes(): List<NoteTask> {
+        val idsString = storage.getString(KEY_NOTE_IDS, "")
+        if (idsString.isBlank()) return emptyList()
+
+        val ids = idsString.split(",").filter { it.isNotBlank() }
+        return ids.mapNotNull { id ->
+            val prefix = "$KEY_NOTE_PREFIX$id"
+            val title = storage.getString("${prefix}_title", "")
+            if (title.isBlank()) null
+            else {
+                NoteTask(
+                    id = id,
+                    title = title,
+                    description = storage.getString("${prefix}_desc", ""),
+                    category = storage.getString("${prefix}_cat", "Show Note"),
+                    isCompleted = storage.getBoolean("${prefix}_done", false),
+                    timerDelaySeconds = storage.getInt("${prefix}_delay", 0),
+                    isAlarmScheduled = storage.getBoolean("${prefix}_alarm", false),
+                )
+            }
+        }
+    }
+
+    fun saveNotes(notes: List<NoteTask>) {
+        val ids = notes.joinToString(",") { it.id }
+        storage.setString(KEY_NOTE_IDS, ids)
+
+        notes.forEach { note ->
+            val prefix = "$KEY_NOTE_PREFIX${note.id}"
+            storage.setString("${prefix}_title", note.title)
+            storage.setString("${prefix}_desc", note.description)
+            storage.setString("${prefix}_cat", note.category)
+            storage.setBoolean("${prefix}_done", note.isCompleted)
+            storage.setInt("${prefix}_delay", note.timerDelaySeconds)
+            storage.setBoolean("${prefix}_alarm", note.isAlarmScheduled)
+        }
+    }
+
+    fun deleteNote(noteId: String) {
+        val currentNotes = loadNotes().filterNot { it.id == noteId }
+        saveNotes(currentNotes)
+
+        val prefix = "$KEY_NOTE_PREFIX$noteId"
+        storage.remove("${prefix}_title")
+        storage.remove("${prefix}_desc")
+        storage.remove("${prefix}_cat")
+        storage.remove("${prefix}_done")
+        storage.remove("${prefix}_delay")
+        storage.remove("${prefix}_alarm")
+    }
+}
