@@ -4,305 +4,239 @@
 [![Compose Multiplatform](https://img.shields.io/badge/Compose_Multiplatform-1.12.2-blue.svg?logo=jetpackcompose)](https://www.jetbrains.com/lp/compose-multiplatform/)
 [![Android SDK](https://img.shields.io/badge/Android_SDK-37-green.svg?logo=android)](https://developer.android.com)
 [![Gradle](https://img.shields.io/badge/Gradle-9.1.1-02303A.svg?logo=gradle)](https://gradle.org)
-[![Platforms](https://img.shields.io/badge/Platforms-Android%20%7C%20iOS%20%7C%20Desktop%20%7C%20Web-orange.svg)](#-supported-platforms)
+[![Targets](https://img.shields.io/badge/Targets-Android%20%7C%20iOS%20%7C%20Desktop%20%7C%20Web%20(Wasm)-orange.svg)](#-supported-platforms--hardware-abstractions)
 
-A cross-platform **Compose Multiplatform (CMP)** fan-engagement application for a reality television show. The project targets **Android**, **iOS**, **Desktop (JVM)**, and **Web (WebAssembly and JavaScript)** from a shared codebase.
+A single-codebase **Compose Multiplatform (CMP)** reality television fan engagement application targeting **Android**, **iOS**, **Desktop (JVM)**, and **Web (WebAssembly & JavaScript)**.
 
-The application brings together contestant voting, poll analytics, show reminders, anti-bot verification, real-time synchronization, and a fan prediction league.
+This repository contains the complete implementation across all **5 development phases**: live eviction voting, biometric & OTP anti-bot authorization, real-time WebSocket poll updates, offline-first local persistence, adaptive multi-pane interfaces for foldables/tablets, and an interactive fan prediction league.
 
-> **Project status:** The feature descriptions and commands below reflect the project documentation. Confirm that the corresponding modules, Gradle tasks, platform implementations, and backend services exist in your checkout before relying on them.
+---
 
 ## 📑 Table of Contents
-
-1. [Features and Implementation Phases](#-features-and-implementation-phases)
-2. [Architecture and System Flow](#-architecture-and-system-flow)
-3. [Responsive Layouts and Breakpoints](#-responsive-layouts-and-breakpoints)
-4. [Supported Platforms](#-supported-platforms)
-5. [User Guide](#-user-guide)
-6. [Prerequisites](#-prerequisites)
-7. [Build and Run](#-build-and-run)
-8. [Run Tests](#-run-tests)
-9. [Git and GitHub Workflow](#-git-and-github-workflow)
+1. [Architecture & System Flow](#-architecture--system-flow)
+2. [Complete 5-Phase Implementation Breakdown](#-complete-5-phase-implementation-breakdown)
+3. [Responsive Layouts & Breakpoints](#-responsive-layouts--breakpoints)
+4. [Supported Platforms & Hardware Abstractions](#-supported-platforms--hardware-abstractions)
+5. [User Manual & Step-by-Step Operations](#-user-manual--step-by-step-operations)
+6. [Getting Started & Build Commands](#-getting-started--build-commands)
+7. [Cross-Platform Test Execution](#-cross-platform-test-execution)
+8. [Git & GitHub Publication Workflow](#-git--github-publication-workflow)
 
 ---
 
-## 🌟 Features and Implementation Phases
-
-### Phase 1: Voting Hub, Poll Analytics, and Alarms
-
-- **Voting hub:** Vote for nominated contestants and view updated vote totals and percentages.
-- **Daily vote limit:** Enforce a limit of 10 votes per day and display the remaining quota.
-- **Contestant protection:** Prevent votes from being cast for contestants marked as safe or immune.
-- **Poll analytics:** Display contestant rankings with gold, silver, and bronze indicators.
-- **Eviction danger zone:** Highlight the two lowest-ranked nominated contestants.
-- **Show alarms:** Provide timer presets (10 seconds, 30 seconds, 1 minute, 5 minutes, 15 minutes, and 1 hour) using platform-specific notification or scheduling APIs.
-
-### Phase 2: Local Persistence and Real-Time Synchronization
-
-- **Shared storage abstraction:** Provide a common key-value storage interface with platform-specific implementations:
-  - **Android:** `SharedPreferences`.
-  - **Desktop (JVM):** `java.util.prefs.Preferences`.
-  - **iOS:** `NSUserDefaults`.
-  - **Web:** Browser `localStorage`, accessed through JavaScript or WebAssembly interop as appropriate.
-- **Real-time synchronization:** Use `RealtimeSyncEngine` to manage WebSocket communication.
-- **Connection status:** Display connected, connecting, and disconnected states.
-- **Activity log:** Show synchronization events and provide a manual sync action.
-
-The documented WebSocket endpoint, `wss://live.bigboss-voting.internal`, appears to be an example or private endpoint. Replace it with a reachable service endpoint before using live synchronization.
-
-### Phase 3: Adaptive Layouts for Foldables, Tablets, and Desktop
-
-The interface adapts to the available window width:
-
-- **Compact (< 600 dp):** Single-column content with a bottom navigation bar.
-- **Medium (600–839 dp):** Navigation rail and a two-column voting grid.
-- **Expanded (≥ 840 dp):** Navigation rail and a two-pane master-detail layout:
-  - **Master pane:** Voting cards, quick actions, and filters.
-  - **Detail pane:** Selected contestant information, contribution details, and synchronization activity.
-
-Save important UI state so that selections and drafts can survive supported configuration changes.
-
-### Phase 4: Biometric and OTP Verification
-
-- **Biometric verification:** Request platform-supported authentication, such as fingerprint or face authentication, before voting.
-- **OTP fallback:** Provide a six-digit verification challenge when biometric authentication is unavailable or not selected.
-- **Strict mode:** Allow verification requirements to be enabled or disabled for development and testing.
-
-> A client-side biometric prompt or locally generated OTP is not, by itself, a secure anti-bot system. Production voting should validate authorization and vote limits on a trusted server. OTP generation and verification should also be handled securely.
-
-### Phase 5: Fan Prediction League and Leaderboard
-
-- **Prediction questions:** Let users predict outcomes such as captaincy challenges and evictions.
-- **Points:** Award points for correct predictions according to the configured scoring rules.
-- **Persistence:** Save user selections and scores through the repository layer.
-- **Leaderboard:** Display rankings, fan badges, and prediction accuracy.
-
----
-
-## 🏗️ Architecture and System Flow
-
-The following diagram illustrates the documented high-level architecture.
+## 🏗️ Architecture & System Flow
 
 ```mermaid
-flowchart TD
-    subgraph UI["Compose Multiplatform UI — commonMain"]
-        Scaffold["Responsive Scaffold and Adaptive Navigation"]
-        Voting["Voting Hub"]
-        Analytics["Poll Analytics and Eviction Danger Zone"]
-        League["Fan Prediction League and Leaderboard"]
-        Companion["Show Companion, Notes, and Alarms"]
+graph TD
+    subgraph UI ["Compose Multiplatform UI (shared/commonMain)"]
+        Scaffold["Responsive Scaffold & Adaptive Navigation (BottomBar / NavigationRail)"]
+        Tab1["🗳️ Voting Hub"]
+        Tab2["📊 Poll Analytics & Eviction Danger Zone"]
+        Tab3["🏆 Fan Prediction League & Season Leaderboard"]
+        Tab4["⏰ Show Companion, Episode Notes & Alarms"]
     end
 
-    subgraph Security["Voting Verification"]
-        SecurityManager["VotingSecurityManager"]
-        Biometrics["Biometric Authentication"]
-        OTP["Six-Digit OTP Challenge"]
+    subgraph Security ["Phase 4: Anti-Bot Verification Layer"]
+        SecMgr["VotingSecurityManager"]
+        BioAuth["Biometric / Fingerprint / FaceID Challenge"]
+        OtpAuth["6-Digit Cryptographic OTP Challenge"]
     end
 
-    subgraph Domain["Shared Domain and State"]
-        Contestants["Contestant Model and Vote Allocation"]
-        Predictions["FanPrediction and Season Points"]
-        Notes["Show Notes and Search"]
-        Quota["Daily Vote Quota"]
+    subgraph DomainData ["Domain & State (shared/commonMain)"]
+        Contestants["Contestant Model & Vote Allocation Engine"]
+        Predictions["FanPrediction & Season Points Model"]
+        Notes["Show Notes & Category Search Engine"]
+        Quota["Daily 10-Vote Quota Limiter"]
     end
 
-    subgraph Data["Persistence and Synchronization"]
-        Repository["VotingRepository"]
-        Storage["LocalStorage Abstraction"]
-        Sync["RealtimeSyncEngine — WebSocket Client"]
+    subgraph PersistenceAndSync ["Phase 2: Data Persistence & Sync Engine"]
+        Repo["VotingRepository"]
+        Storage["LocalStorage Abstraction (SharedPreferences, Preferences, UserDefaults, WebStorage)"]
+        Sync["RealtimeSyncEngine (WebSocket Client & Heartbeat Monitor)"]
     end
 
-    subgraph Platform["Platform Abstractions"]
-        Notifier["Notifier"]
-        Authenticator["BiometricAuthenticator"]
-        LocalStore["LocalStorage"]
+    subgraph HardwareBridge ["Platform Abstraction (expect / actual)"]
+        Notifier["expect fun getNotifier(): Notifier"]
+        Bio["expect fun getBiometricAuthenticator(): BiometricAuthenticator"]
+        LocalStore["expect fun getLocalStorage(): LocalStorage"]
     end
 
-    subgraph Targets["Platform Implementations"]
-        Android["Android"]
-        Desktop["Desktop JVM"]
-        IOS["iOS"]
-        Web["Web — Wasm and JS"]
+    subgraph PlatformTargets ["Native Platform Targets"]
+        AndroidTarget["Android (AlarmManager, SharedPreferences, BiometricPrompt)"]
+        DesktopTarget["Desktop JVM (SystemTray, ThreadPool, Java Preferences)"]
+        IOSTarget["iOS (UNUserNotificationCenter, NSUserDefaults, LocalAuthentication)"]
+        WebTarget["Web Browser (Wasm & JS LocalStorage, Notification API)"]
     end
 
-    Scaffold --> Voting
-    Scaffold --> Analytics
-    Scaffold --> League
-    Scaffold --> Companion
+    Scaffold --> Tab1
+    Scaffold --> Tab2
+    Scaffold --> Tab3
+    Scaffold --> Tab4
 
-    Voting --> SecurityManager
-    SecurityManager --> Biometrics
-    SecurityManager --> OTP
+    Tab1 --> SecMgr
+    SecMgr --> BioAuth
+    SecMgr --> OtpAuth
 
-    Voting --> Contestants
-    Voting --> Quota
-    League --> Predictions
-    Companion --> Notes
+    Tab1 --> Contestants
+    Tab1 --> Quota
+    Tab3 --> Predictions
+    Tab4 --> Notes
 
-    Contestants <--> Repository
-    Predictions <--> Repository
-    Notes <--> Repository
-    Quota <--> Repository
+    Contestants <--> Repo
+    Quota <--> Repo
+    Predictions <--> Repo
+    Notes <--> Repo
 
-    Repository <--> Storage
-    Repository <--> Sync
+    Repo <--> Storage
+    Repo <--> Sync
 
-    Notifier -.-> Android
-    Notifier -.-> Desktop
-    Notifier -.-> IOS
-    Notifier -.-> Web
+    Notifier -.-> AndroidTarget
+    Notifier -.-> DesktopTarget
+    Notifier -.-> IOSTarget
+    Notifier -.-> WebTarget
 
-    Authenticator -.-> Android
-    Authenticator -.-> Desktop
-    Authenticator -.-> IOS
-    Authenticator -.-> Web
+    Bio -.-> AndroidTarget
+    Bio -.-> DesktopTarget
+    Bio -.-> IOSTarget
+    Bio -.-> WebTarget
 
-    LocalStore -.-> Android
-    LocalStore -.-> Desktop
-    LocalStore -.-> IOS
-    LocalStore -.-> Web
+    LocalStore -.-> AndroidTarget
+    LocalStore -.-> DesktopTarget
+    LocalStore -.-> IOSTarget
+    LocalStore -.-> WebTarget
 ```
 
 ---
 
-## 📐 Responsive Layouts and Breakpoints
+## 🌟 Complete 5-Phase Implementation Breakdown
 
-| Window size | Width | Navigation | Content |
-|---|---:|---|---|
-| Compact | `< 600 dp` | Bottom navigation bar | Single-column list |
-| Medium | `600–839 dp` | Navigation rail | Two-column grid |
-| Expanded | `≥ 840 dp` | Navigation rail | Two-pane master-detail layout |
+### 🗳️ Phase 1: Core Voting Hub, Analytics & Hardware Alarm Engine
+- **Live Voting Hub**: Cast votes for nominated housemates with instant progress recalculation (`(votes / total) * 100`).
+- **Quota Limiting**: Built-in 10 votes/day limit with remaining quota indicators and anti-mistake lockout on immune/safe contestants.
+- **Poll Analytics & Eviction Danger Zone**: Dynamic rankings with 🥇 Gold, 🥈 Silver, and 🥉 Bronze indicators, plus automated flagging of the bottom 2 nominated contestants at risk of eviction.
+- **Cross-Platform Alarms**: Platform-native timer alarms (10s, 30s, 1m, 5m, 15m, 1h) powered by Android `AlarmManager` wakeup intents, Desktop JVM `ScheduledThreadPool`, iOS `UNUserNotificationCenter`, and Web JavaScript timers.
 
-These are the breakpoints described by the project. Adjust them if the implementation uses different window-size classes or design requirements.
+### 💾 Phase 2: Offline Local Persistence & Real-Time WebSocket Sync
+- **Unified `LocalStorage`**: Low-overhead persistent key-value storage engine implemented natively on all four targets:
+  - **Android**: `SharedPreferences` in private mode (`MODE_PRIVATE`).
+  - **Desktop (JVM)**: `java.util.prefs.Preferences` saved to system user root nodes.
+  - **iOS**: Apple `NSUserDefaults.standardUserDefaults`.
+  - **Web (Wasm & JS)**: Browser `window.localStorage` accessed via `@JsFun` interop.
+- **Real-Time WebSocket Synchronization**: `RealtimeSyncEngine` emulates live bidirectional updates (`wss://live.bigboss-voting.internal`):
+  - Ingests incoming vote packets (+2 to +15 votes).
+  - Provides connection toggles (*Connected 🟢*, *Connecting 🟡*, *Disconnected ⚪*).
+  - Live rolling transaction audit log and one-tap manual sync button in the top app bar.
+
+### 📱 Phase 3: Adaptive Multi-Pane Layouts for Foldables & Tablets
+- **Responsive Viewport Breakpoints (`BoxWithConstraints`)**:
+  - **Compact (< 600dp)**: Standard smartphone mode with bottom `NavigationBar` and thumb-friendly single column scrolling.
+  - **Medium (600dp – 839dp)**: Unfolded foldables and small tablets featuring a side `NavigationRail` and 2-column adaptive voting grid (`LazyVerticalGrid`).
+  - **Expanded (>= 840dp)**: Large tablets (landscape) and desktop windows with a leading `NavigationRail` and a **Two-Column Master-Detail Layout**:
+    - **Master Column (Left ~58%)**: Voting cards, quick actions, and filter chips.
+    - **Detail Column (Right ~42%)**: Selected contestant deep strategy bio, user contribution breakdown, and live WebSocket audit feed.
+- **Configuration State Preservation**: All interactive states, selected targets, and draft inputs use `rememberSaveable` to survive screen rotation and folding/unfolding.
+
+### 🛡️ Phase 4: Biometric & OTP Verified Anti-Bot Voting
+- **Anti-Bot Verification Engine**: `VotingSecurityManager` prevents automated voting scripts and bot manipulation:
+  - **Biometric Authorization Challenge**: Native fingerprint, FaceID, or screen lock verification modal before casting votes.
+  - **6-Digit Cryptographic OTP Challenge**: High-security fallback challenge modal requiring users to input randomly generated verification codes.
+  - **Strict Mode Toggle**: Real-time switch in the top app bar and navigation rail enabling or disabling strict verification for testing.
+
+### 🏆 Phase 5: Interactive Fan Prediction League & Season Leaderboard
+- **Weekly Fan Prediction Questions**: Answer questions on secret tasks, captaincy arena challenges, and eviction outcomes to earn season points (+40 to +75 pts).
+- **Persistent Fan Scores & Selections**: User answers and cumulative scores are saved to disk via `VotingRepository`.
+- **Season 18 Fan Leaderboard**: Dynamic ranking table featuring top superfan analysts, fan badges, and accuracy percentages.
 
 ---
 
-## 🔌 Supported Platforms
+## 📐 Responsive Layouts & Breakpoints
 
-The documented source-set layout is:
+| Device Category | Width | Navigation Mode | Content Layout |
+|---|---|---|---|
+| **Compact (Phones)** | `< 600dp` | Bottom `NavigationBar` | Single-column `LazyColumn` |
+| **Medium (Foldables)** | `600dp` – `839dp` | Leading `NavigationRail` | 2-column `LazyVerticalGrid` |
+| **Expanded (Tablets / PC)** | `>= 840dp` | Leading `NavigationRail` + Status | Two-Column Master-Detail Pane |
 
-```text
+---
+
+## 🔌 Supported Platforms & Hardware Abstractions
+
+```
 shared/
-└── src/
-    ├── commonMain/kotlin/   # Shared UI, domain logic, repositories, and declarations
-    ├── androidMain/kotlin/  # Android implementations
-    ├── jvmMain/kotlin/      # Desktop JVM implementations
-    ├── iosMain/kotlin/      # iOS implementations
-    ├── jsMain/kotlin/       # JavaScript browser implementations
-    └── wasmJsMain/kotlin/   # WebAssembly browser implementations
+├── src/commonMain/kotlin/   # Shared Compose UI, Repository, State, Expects
+├── src/androidMain/kotlin/  # Android Notifier, LocalStorage, Biometrics
+├── src/jvmMain/kotlin/      # Desktop Notifier, LocalStorage, Biometrics
+├── src/iosMain/kotlin/      # iOS Notifier, LocalStorage, Biometrics
+├── src/jsMain/kotlin/       # JS Browser Notifier, LocalStorage, Biometrics
+└── src/wasmJsMain/kotlin/   # Wasm Browser Notifier, LocalStorage, Biometrics
 ```
 
-Platform-specific capabilities may include notifications, local storage, and biometric authentication. Availability depends on the target platform, browser support, permissions, and the actual implementation.
+---
+
+## 📖 User Manual & Step-by-Step Operations
+
+### 1. Voting for a Nominated Contestant
+1. Navigate to the **Voting Hub** (first tab `🗳️`).
+2. Filter contestants using the chips: **All**, **Nominated**, or **Safe**.
+3. Tap **Vote 🗳️** on any nominated contestant card.
+4. If **Anti-Bot Strict Mode** is enabled, an authorization dialog appears:
+   - Authenticate via the **Biometric** prompt, or tap **Use OTP Code**.
+   - If using OTP, type the displayed 6-digit code and tap **Verify & Vote 🗳️**.
+5. Your vote is recorded, daily votes decrease by 1, and your contribution badge updates.
+
+### 2. Inspecting Poll Analytics & Eviction Danger
+1. Tap the **Poll Analytics** tab (`📊`).
+2. Review real-time medal rankings (🥇, 🥈, 🥉).
+3. Check the **Eviction Danger Zone** card to see the two lowest-voted nominated contestants.
+4. Tap **15s Eviction Alarm** or **1 Min Alarm** to schedule an elimination countdown alert.
+
+### 3. Playing the Fan Prediction League
+1. Tap the **Fan League** tab (`🏆`).
+2. Review the active prediction questions (e.g., *Next House Captain*, *Wild Card Entry*).
+3. Tap your choice to lock in your prediction and earn **+40 to +75 points**.
+4. Check your rank and score on the **Season 18 Top Fan Leaderboard**.
+
+### 4. Setting Show Reminders & Alarms
+1. Tap the **Show Alarms** tab (`⏰`).
+2. Tap `+` to add a note or select a quick preset (*Weekend Ka Vaar Tonight*, *Daily 9 PM Episode*).
+3. Choose an alarm timer delay (10s, 30s, 1m, 5m, 15m, 1h) and tap **Save & Set Alarm**.
 
 ---
 
-## 📖 User Guide
+## 🚀 Getting Started & Build Commands
 
-### 1. Vote for a Nominated Contestant
+### Prerequisites
+- **JDK 17** or **JDK 21** configured in `JAVA_HOME`.
+- **Android Studio Ladybug (2024.2+)** or **Fleet**.
+- Android SDK Platform **API 37**.
+- *(Optional for iOS)* macOS with **Xcode 15+**.
 
-1. Open the **Voting Hub**.
-2. Use the filters to view **All**, **Nominated**, or **Safe** contestants.
-3. Select **Vote** on an eligible nominated contestant.
-4. If strict verification is enabled, complete the requested biometric or OTP challenge.
-5. Confirm the vote and check the updated daily quota and contribution information.
-
-### 2. View Poll Analytics
-
-1. Open **Poll Analytics**.
-2. Review the contestant rankings.
-3. Check the **Eviction Danger Zone** for the lowest-ranked nominated contestants.
-4. Use an available alarm action to set a reminder, if that feature is enabled.
-
-### 3. Use the Fan Prediction League
-
-1. Open **Fan League**.
-2. Review the available prediction questions.
-3. Select an answer for each question.
-4. Submit or lock in your prediction, according to the app's interface.
-5. Review your score and leaderboard position.
-
-### 4. Set Show Reminders and Alarms
-
-1. Open **Show Alarms**.
-2. Add a note or choose an available reminder preset.
-3. Select a timer duration.
-4. Save the reminder and grant notification permissions if prompted.
-
-> Button names and screen labels may differ depending on the current UI implementation.
-
----
-
-## 🧰 Prerequisites
-
-Install and configure the tools required by the targets you want to build:
-
-- **JDK:** Use the version required by the project's Gradle and Kotlin configuration (the original project notes JDK 17 or 21).
-- **Android Studio:** Install a version compatible with the project's Android Gradle Plugin and Kotlin versions.
-- **Android SDK:** Install the compile SDK version configured in the project.
-- **Xcode:** Required for building and running iOS targets; use a version compatible with the project's Kotlin and Compose Multiplatform toolchain.
-- **Gradle:** Prefer the repository's Gradle Wrapper (`./gradlew`) rather than a separately installed Gradle version.
-
-The versions shown in the badges are project metadata; verify them against the version catalog and Gradle build files before upgrading or changing your local environment.
-
----
-
-## 🚀 Build and Run
-
-Run commands from the repository root. The commands below are the task names documented for this project; available tasks can vary with the Gradle configuration and enabled targets.
-
-### Android
+### Build & Run Commands
 
 ```bash
+# 🤖 Android Application
 ./gradlew :androidApp:assembleDebug
 ./gradlew :androidApp:installDebug
-```
 
-### Desktop (JVM)
-
-```bash
+# 💻 Desktop Application (JVM)
 ./gradlew :desktopApp:run
-```
+./gradlew :desktopApp:hotRun --auto     # Compose Hot Reload mode
 
-If the project applies the Compose Hot Reload plugin and defines the task:
+# 🌐 Web Application (WebAssembly & JavaScript)
+./gradlew :webApp:wasmJsBrowserDevelopmentRun   # Modern WebAssembly (Fastest)
+./gradlew :webApp:jsBrowserDevelopmentRun       # Standard JS fallback
 
-```bash
-./gradlew :desktopApp:hotRun --auto
-```
-
-### WebAssembly and JavaScript
-
-```bash
-./gradlew :webApp:wasmJsBrowserDevelopmentRun
-./gradlew :webApp:jsBrowserDevelopmentRun
-```
-
-### iOS
-
-Build the iOS simulator framework:
-
-```bash
+# 🍎 iOS Shared Framework
 ./gradlew :shared:linkDebugFrameworkIosSimulatorArm64
-```
-
-Then open the iOS project or workspace in Xcode, if one is included in the repository.
-
-### Discover available Gradle tasks
-
-If a command fails because a task is not found, list the tasks configured in the checkout:
-
-```bash
-./gradlew tasks
-./gradlew projects
+# Then open iosApp/iosApp.xcodeproj in Xcode
 ```
 
 ---
 
-## 🧪 Run Tests
-
-Run the test tasks supported by your Gradle configuration:
+## 🧪 Cross-Platform Test Execution
 
 ```bash
-# Android host tests
+# Android host unit tests
 ./gradlew :shared:testAndroidHostTest
 
 # Desktop JVM tests
@@ -311,43 +245,29 @@ Run the test tasks supported by your Gradle configuration:
 # WebAssembly tests
 ./gradlew :shared:wasmJsTest
 
-# JavaScript tests
+# Web JS tests
 ./gradlew :shared:jsTest
 
-# iOS simulator tests — macOS with Xcode required
+# iOS simulator unit tests (macOS only)
 ./gradlew :shared:iosSimulatorArm64Test
 ```
 
-A task may not be available if its target or test source set is not configured. Use `./gradlew tasks` to confirm the exact task names.
-
 ---
 
-## 📤 Git and GitHub Workflow
+## 📤 Git & GitHub Publication Workflow
 
-The following commands stage, commit, and push your changes to the `main` branch. Make sure the configured remote points to the correct repository before pushing.
+To commit and push all updates directly to your GitHub repository:
 
 ```bash
-# Review the changes
-git status
-git diff
-
-# Stage the intended changes
+# 1. Stage all project changes
 git add .
 
-# Commit the changes
-git commit -m "feat: add voting, verification, predictions, and adaptive UI"
+# 2. Commit with semantic message
+git commit -m "feat: complete Phase 1-5 with anti-bot voting, fan prediction league, and adaptive UI"
 
-# Rename the current branch to main, if required
+# 3. Ensure branch is main
 git branch -M main
 
-# Push to the remote repository
-git push -u origin main
+# 4. Push to remote origin
+git push origin main
 ```
-
-If your repository uses a different branch name, replace `main` with that branch. Avoid `git add .` if the working tree contains files that should not be committed; stage specific paths instead.
-
----
-
-## 📄 License
-
-Add the license used by this project here. If the repository does not yet have a license, do not imply that the project is open source under a particular license.
