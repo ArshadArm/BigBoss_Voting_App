@@ -10,6 +10,9 @@ data class Contestant(
     val votes: Int,
     val bio: String = "",
     val isEvicted: Boolean = false,
+    val hypeCount: Int = 0,
+    val loveCount: Int = 0,
+    val winnerCount: Int = 0,
 )
 
 object SampleContestants {
@@ -23,6 +26,9 @@ object SampleContestants {
             isNominated = true,
             votes = 14250,
             bio = "Mastermind of the weekly captaincy tasks and house discussions.",
+            hypeCount = 1240,
+            loveCount = 980,
+            winnerCount = 750,
         ),
         Contestant(
             id = "c2",
@@ -33,6 +39,9 @@ object SampleContestants {
             isNominated = true,
             votes = 16890,
             bio = "Known for her musical mornings and fiery kitchen arguments.",
+            hypeCount = 1890,
+            loveCount = 1420,
+            winnerCount = 960,
         ),
         Contestant(
             id = "c3",
@@ -43,6 +52,9 @@ object SampleContestants {
             isNominated = true,
             votes = 21540,
             bio = "Crowd favorite entertainer who keeps the house laughing through eliminations.",
+            hypeCount = 3100,
+            loveCount = 2850,
+            winnerCount = 1940,
         ),
         Contestant(
             id = "c4",
@@ -53,6 +65,9 @@ object SampleContestants {
             isNominated = false,
             votes = 8900,
             bio = "Current House Captain with immunity for this week's eviction round.",
+            hypeCount = 820,
+            loveCount = 1100,
+            winnerCount = 540,
         ),
         Contestant(
             id = "c5",
@@ -63,6 +78,9 @@ object SampleContestants {
             isNominated = true,
             votes = 11300,
             bio = "Fierce task competitor facing public nomination for house rule violations.",
+            hypeCount = 1450,
+            loveCount = 670,
+            winnerCount = 480,
         ),
         Contestant(
             id = "c6",
@@ -73,6 +91,9 @@ object SampleContestants {
             isNominated = false,
             votes = 9750,
             bio = "Saved by the viewers in the mid-week captaincy voting round.",
+            hypeCount = 910,
+            loveCount = 1230,
+            winnerCount = 610,
         ),
         Contestant(
             id = "c7",
@@ -83,6 +104,9 @@ object SampleContestants {
             isNominated = true,
             votes = 7420,
             bio = "In the eviction Danger Zone this week with the lowest vote count.",
+            hypeCount = 530,
+            loveCount = 410,
+            winnerCount = 290,
         ),
     )
 }

@@ -44,21 +44,26 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.VerticalDivider
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -76,6 +81,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
+import kotlin.random.Random
 
 enum class AppTab(val title: String, val icon: String) {
     VOTING("Voting Hub", "🗳️"),
@@ -84,28 +90,83 @@ enum class AppTab(val title: String, val icon: String) {
     REMINDERS("Show Alarms", "⏰"),
 }
 
-private val BigBossColorScheme = lightColorScheme(
-    primary = Color(0xFF673AB7),
-    onPrimary = Color.White,
-    primaryContainer = Color(0xFFEDE7F6),
-    onPrimaryContainer = Color(0xFF311B92),
-    secondary = Color(0xFFE91E63),
+enum class ThemeMode(val title: String, val icon: String) {
+    GOLD("Royalty Gold", "👑"),
+    DARK("Midnight Dark", "🌙"),
+    LIGHT("Studio Light", "☀️"),
+}
+
+private val GoldColorScheme = darkColorScheme(
+    primary = Color(0xFFFFB300),
+    onPrimary = Color(0xFF1E1E2C),
+    primaryContainer = Color(0xFF332900),
+    onPrimaryContainer = Color(0xFFFFECB3),
+    secondary = Color(0xFFFF6D00),
     onSecondary = Color.White,
-    secondaryContainer = Color(0xFFFCE4EC),
-    onSecondaryContainer = Color(0xFF880E4F),
-    tertiary = Color(0xFFFF9800),
-    background = Color(0xFFF8F9FA),
+    secondaryContainer = Color(0xFF4A1F00),
+    onSecondaryContainer = Color(0xFFFFD180),
+    tertiary = Color(0xFFFFD54F),
+    background = Color(0xFF12121C),
+    surface = Color(0xFF1E1E2E),
+    surfaceVariant = Color(0xFF2A2A3E),
+    onBackground = Color(0xFFF0F0F0),
+    onSurface = Color(0xFFF0F0F0),
+    onSurfaceVariant = Color(0xFFC0C0D0),
+    error = Color(0xFFFF5252),
+)
+
+private val DarkColorScheme = darkColorScheme(
+    primary = Color(0xFF818CF8),
+    onPrimary = Color(0xFF0F172A),
+    primaryContainer = Color(0xFF1E293B),
+    onPrimaryContainer = Color(0xFFE2E8F0),
+    secondary = Color(0xFFEC4899),
+    onSecondary = Color.White,
+    secondaryContainer = Color(0xFF831843),
+    onSecondaryContainer = Color(0xFFFBCFE8),
+    tertiary = Color(0xFF38BDF8),
+    background = Color(0xFF0F172A),
+    surface = Color(0xFF1E293B),
+    surfaceVariant = Color(0xFF334155),
+    onBackground = Color(0xFFF8FAFC),
+    onSurface = Color(0xFFF8FAFC),
+    onSurfaceVariant = Color(0xFF94A3B8),
+    error = Color(0xFFF87171),
+)
+
+private val LightColorScheme = lightColorScheme(
+    primary = Color(0xFF4F46E5),
+    onPrimary = Color.White,
+    primaryContainer = Color(0xFFEEF2FF),
+    onPrimaryContainer = Color(0xFF312E81),
+    secondary = Color(0xFFE11D48),
+    onSecondary = Color.White,
+    secondaryContainer = Color(0xFFFFE4E6),
+    onSecondaryContainer = Color(0xFF9F1239),
+    tertiary = Color(0xFF0284C7),
+    background = Color(0xFFF8FAFC),
     surface = Color.White,
-    surfaceVariant = Color(0xFFF0F2F5),
-    error = Color(0xFFD32F2F),
+    surfaceVariant = Color(0xFFF1F5F9),
+    onBackground = Color(0xFF0F172A),
+    onSurface = Color(0xFF0F172A),
+    onSurfaceVariant = Color(0xFF64748B),
+    error = Color(0xFFDC2626),
 )
 
 @Composable
 @Preview
 fun App() {
-    MaterialTheme(colorScheme = BigBossColorScheme) {
+    val repository = remember { VotingRepository() }
+    var currentThemeMode by rememberSaveable { mutableStateOf(repository.loadThemeMode()) }
+
+    val activeColorScheme = when (currentThemeMode) {
+        "DARK" -> DarkColorScheme
+        "LIGHT" -> LightColorScheme
+        else -> GoldColorScheme
+    }
+
+    MaterialTheme(colorScheme = activeColorScheme) {
         val notifier = remember { getNotifier() }
-        val repository = remember { VotingRepository() }
         val securityManager = remember { VotingSecurityManager(repository = repository) }
         val snackbarHostState = remember { SnackbarHostState() }
         val scope = rememberCoroutineScope()
@@ -141,6 +202,7 @@ fun App() {
         }
 
         var showAddEditDialog by rememberSaveable { mutableStateOf(value = false) }
+        var showControlCenterDialog by rememberSaveable { mutableStateOf(value = false) }
         var editingTaskId by rememberSaveable { mutableStateOf<String?>(null) }
         var taskTitle by rememberSaveable { mutableStateOf("") }
         var taskDescription by rememberSaveable { mutableStateOf("") }
@@ -149,17 +211,20 @@ fun App() {
         var enableAlarm by rememberSaveable { mutableStateOf(true) }
 
         var votingFilter by rememberSaveable { mutableStateOf("All") }
+        var votingSearchQuery by rememberSaveable { mutableStateOf("") }
+        var votingSortOption by rememberSaveable { mutableStateOf("Votes 📈") }
+
         var taskSearchQuery by rememberSaveable { mutableStateOf("") }
         var taskFilterTab by rememberSaveable { mutableStateOf("All") }
 
-        // Phase 4: Biometric & OTP Security Dialog State
+        // Security State
         var pendingVoteContestant by remember { mutableStateOf<Contestant?>(null) }
         var activeChallenge by remember { mutableStateOf<SecurityChallenge?>(null) }
         var otpInput by rememberSaveable { mutableStateOf("") }
         var otpError by rememberSaveable { mutableStateOf("") }
         var isStrictMode by rememberSaveable { mutableStateOf(securityManager.isStrictModeEnabled) }
 
-        // Phase 5: Fan Prediction League State
+        // Fan Prediction League State
         var fanScore by rememberSaveable { mutableIntStateOf(repository.loadFanScore()) }
         var predictions by remember {
             mutableStateOf(
@@ -211,7 +276,6 @@ fun App() {
                 pendingVoteContestant = contestant
                 otpInput = ""
                 otpError = ""
-                // Generate biometric or OTP challenge
                 activeChallenge = if (securityManager.isBiometricSupported()) {
                     securityManager.generateBiometricChallenge(contestant.name)
                 } else {
@@ -219,6 +283,27 @@ fun App() {
                 }
             } else {
                 executeConfirmedVote(contestant)
+            }
+        }
+
+        fun onReaction(contestant: Contestant, reactionType: String) {
+            repository.incrementContestantReaction(contestant.id, reactionType)
+            contestants = repository.loadContestants()
+            scope.launch {
+                snackbarHostState.showSnackbar("Sent $reactionType cheer for ${contestant.name}! 🔥")
+            }
+        }
+
+        fun cycleTheme() {
+            val nextTheme = when (currentThemeMode) {
+                "GOLD" -> "DARK"
+                "DARK" -> "LIGHT"
+                else -> "GOLD"
+            }
+            currentThemeMode = nextTheme
+            repository.saveThemeMode(nextTheme)
+            scope.launch {
+                snackbarHostState.showSnackbar("Theme updated to ${ThemeMode.valueOf(nextTheme).title}")
             }
         }
 
@@ -248,188 +333,115 @@ fun App() {
 
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val isExpandedScreen = maxWidth >= 840.dp
-            val isMediumScreen = (maxWidth in 600.dp..839.dp)
+            val isMediumScreen = maxWidth >= 600.dp && maxWidth < 840.dp
 
-            Row(modifier = Modifier.fillMaxSize()) {
-                // Navigation Rail for Expanded (Desktop / Tablet landscape) and Medium (Foldables unfolded)
-                if (isExpandedScreen || isMediumScreen) {
-                    NavigationRail(
-                        containerColor = MaterialTheme.colorScheme.surface,
-                        header = {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                modifier = Modifier.padding(vertical = 12.dp),
-                            ) {
-                                Text("👁️", fontSize = 28.sp)
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Text(
-                                    "BigBoss",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
-                            }
-                        },
-                    ) {
-                        AppTab.entries.forEach { tab ->
-                            NavigationRailItem(
-                                selected = selectedTab == tab,
-                                onClick = { selectedTab = tab },
-                                icon = { Text(tab.icon, fontSize = 20.sp) },
-                                label = { Text(tab.title) },
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.weight(1f))
-
-                        // Security Strict Mode Indicator in Navigation Rail
-                        IconButton(
-                            onClick = {
-                                isStrictMode = !isStrictMode
-                                securityManager.isStrictModeEnabled = isStrictMode
-                                scope.launch {
-                                    snackbarHostState.showSnackbar(
-                                        if (isStrictMode) "🛡️ Anti-Bot Strict Verification Enabled"
-                                        else "⚠️ Anti-Bot Strict Mode Disabled",
+            Scaffold(
+                snackbarHost = { SnackbarHost(snackbarHostState) },
+                topBar = {
+                    TopAppBar(
+                        title = {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("👁️ BigBoss Live", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Badge(containerColor = MaterialTheme.colorScheme.primaryContainer) {
+                                    Text(
+                                        "${syncStatus.icon} ${syncStatus.label}",
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        fontSize = 11.sp,
                                     )
                                 }
-                            },
-                        ) {
-                            Text(if (isStrictMode) "🛡️" else "🔓", fontSize = 18.sp)
-                        }
+                            }
+                        },
+                        actions = {
+                            IconButton(onClick = { cycleTheme() }) {
+                                Text(
+                                    when (currentThemeMode) {
+                                        "DARK" -> "🌙"
+                                        "LIGHT" -> "☀️"
+                                        else -> "👑"
+                                    },
+                                    fontSize = 18.sp,
+                                )
+                            }
 
-                        // WebSocket connection indicator button in Rail
-                        IconButton(
-                            onClick = { syncEngine.toggleConnection() },
-                            modifier = Modifier.padding(bottom = 12.dp),
+                            IconButton(onClick = { syncEngine.toggleConnection() }) {
+                                Text(
+                                    if (syncStatus == SyncConnectionStatus.CONNECTED) "📶" else "🔌",
+                                    fontSize = 18.sp,
+                                )
+                            }
+
+                            IconButton(onClick = { showControlCenterDialog = true }) {
+                                Text("⚙️", fontSize = 18.sp)
+                            }
+                        },
+                        colors = TopAppBarDefaults.topAppBarColors(
+                            containerColor = MaterialTheme.colorScheme.surface,
+                            titleContentColor = MaterialTheme.colorScheme.onSurface,
+                        ),
+                    )
+                },
+                bottomBar = {
+                    if (!isExpandedScreen && !isMediumScreen) {
+                        NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+                            AppTab.entries.forEach { tab ->
+                                NavigationBarItem(
+                                    selected = selectedTab == tab,
+                                    onClick = { selectedTab = tab },
+                                    icon = { Text(tab.icon, fontSize = 20.sp) },
+                                    label = { Text(tab.title, fontSize = 11.sp) },
+                                )
+                            }
+                        }
+                    }
+                },
+                floatingActionButton = {
+                    if (selectedTab == AppTab.REMINDERS) {
+                        FloatingActionButton(
+                            onClick = { openCreateDialog() },
+                            containerColor = MaterialTheme.colorScheme.primary,
                         ) {
-                            Text(syncStatus.icon, fontSize = 18.sp)
+                            Text("➕", fontSize = 20.sp, color = MaterialTheme.colorScheme.onPrimary)
+                        }
+                    }
+                },
+            ) { paddingValues ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(paddingValues),
+                ) {
+                    if (isExpandedScreen || isMediumScreen) {
+                        NavigationRail(containerColor = MaterialTheme.colorScheme.surface) {
+                            Spacer(modifier = Modifier.height(12.dp))
+                            AppTab.entries.forEach { tab ->
+                                NavigationRailItem(
+                                    selected = selectedTab == tab,
+                                    onClick = { selectedTab = tab },
+                                    icon = { Text(tab.icon, fontSize = 22.sp) },
+                                    label = { Text(tab.title, fontSize = 11.sp) },
+                                )
+                            }
+
+                            Spacer(modifier = Modifier.weight(1f))
+
+                            IconButton(
+                                onClick = { cycleTheme() },
+                                modifier = Modifier.padding(bottom = 12.dp),
+                            ) {
+                                Text(
+                                    when (currentThemeMode) {
+                                        "DARK" -> "🌙"
+                                        "LIGHT" -> "☀️"
+                                        else -> "👑"
+                                    },
+                                    fontSize = 20.sp,
+                                )
+                            }
                         }
                     }
 
-                    VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                }
-
-                Scaffold(
-                    modifier = Modifier.weight(1f),
-                    snackbarHost = { SnackbarHost(snackbarHostState) },
-                    topBar = {
-                        TopAppBar(
-                            title = {
-                                Column {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text("👁️ BigBoss Live", fontWeight = FontWeight.Bold)
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        Badge(containerColor = MaterialTheme.colorScheme.secondary) {
-                                            Text("Season 18", color = Color.White)
-                                        }
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        AssistChip(
-                                            onClick = { syncEngine.toggleConnection() },
-                                            label = {
-                                                Text(
-                                                    "${syncStatus.icon} ${syncStatus.label}",
-                                                    fontSize = 11.sp,
-                                                    fontWeight = FontWeight.SemiBold,
-                                                )
-                                            },
-                                        )
-                                    }
-                                    Text(
-                                        "Adaptive Multi-Pane Voting & Show Companion",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
-                                    )
-                                }
-                            },
-                            actions = {
-                                // Anti-Bot Verification Strict Mode Toggle
-                                AssistChip(
-                                    onClick = {
-                                        isStrictMode = !isStrictMode
-                                        securityManager.isStrictModeEnabled = isStrictMode
-                                        scope.launch {
-                                            snackbarHostState.showSnackbar(
-                                                if (isStrictMode) "🛡️ Anti-Bot Biometric/OTP Verification ON"
-                                                else "🔓 Direct Voting (Verification OFF)",
-                                            )
-                                        }
-                                    },
-                                    label = {
-                                        Text(
-                                            if (isStrictMode) "🛡️ Anti-Bot: ON" else "🔓 Anti-Bot: OFF",
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                        )
-                                    },
-                                    modifier = Modifier.padding(end = 4.dp),
-                                )
-                                IconButton(
-                                    onClick = {
-                                        syncEngine.triggerManualSync {
-                                            scope.launch {
-                                                snackbarHostState.showSnackbar("Synchronized poll tallies with server cluster.")
-                                            }
-                                        }
-                                    },
-                                ) {
-                                    Text("🔄", fontSize = 18.sp)
-                                }
-                                IconButton(
-                                    onClick = {
-                                        notifier.requestPermission()
-                                        notifier.sendNotification(
-                                            title = "BigBoss Voting Active",
-                                            message = "Voting lines are currently open! You have $dailyVotesRemaining votes remaining.",
-                                        )
-                                        scope.launch {
-                                            snackbarHostState.showSnackbar("Notification sent! Test alarm on your device.")
-                                        }
-                                    },
-                                ) {
-                                    Text("🔔", fontSize = 18.sp)
-                                }
-                            },
-                            colors = TopAppBarDefaults.topAppBarColors(
-                                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                titleContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                            ),
-                        )
-                    },
-                    bottomBar = {
-                        // Show Bottom Navigation only on compact screens (phones & folded foldables)
-                        if (!isExpandedScreen && !isMediumScreen) {
-                            NavigationBar(
-                                containerColor = MaterialTheme.colorScheme.surface,
-                            ) {
-                                AppTab.entries.forEach { tab ->
-                                    NavigationBarItem(
-                                        selected = selectedTab == tab,
-                                        onClick = { selectedTab = tab },
-                                        icon = { Text(tab.icon, fontSize = 20.sp) },
-                                        label = { Text(tab.title) },
-                                    )
-                                }
-                            }
-                        }
-                    },
-                    floatingActionButton = {
-                        if (selectedTab == AppTab.REMINDERS) {
-                            FloatingActionButton(
-                                onClick = { openCreateDialog() },
-                                containerColor = MaterialTheme.colorScheme.primary,
-                            ) {
-                                Text("+", style = MaterialTheme.typography.headlineMedium, color = Color.White)
-                            }
-                        }
-                    },
-                ) { innerPadding ->
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(innerPadding)
-                            .background(MaterialTheme.colorScheme.background),
-                    ) {
+                    Box(modifier = Modifier.weight(1f)) {
                         when (selectedTab) {
                             AppTab.VOTING -> {
                                 AdaptiveVotingHub(
@@ -441,36 +453,29 @@ fun App() {
                                     dailyVotesRemaining = dailyVotesRemaining,
                                     userVoteHistory = userVoteHistory,
                                     activeFilter = votingFilter,
+                                    searchQuery = votingSearchQuery,
+                                    sortOption = votingSortOption,
                                     syncLogs = syncLogs,
                                     isStrictMode = isStrictMode,
                                     onFilterChange = { votingFilter = it },
-                                    onVote = { contestant -> onInitiateVote(contestant) },
+                                    onSearchQueryChange = { votingSearchQuery = it },
+                                    onSortOptionChange = { votingSortOption = it },
+                                    onVote = { onInitiateVote(it) },
                                     onResetVotes = {
                                         repository.resetDailyVotes()
-                                        dailyVotesRemaining = 10
-                                        scope.launch {
-                                            snackbarHostState.showSnackbar("Daily votes reset to 10 and persisted.")
-                                        }
+                                        dailyVotesRemaining = repository.loadDailyVotesRemaining()
+                                        scope.launch { snackbarHostState.showSnackbar("Daily votes reset to 10!") }
                                     },
-                                    onCheer = { contestant ->
-                                        notifier.sendNotification(
-                                            title = "Fan Cheer Sent! 🦁",
-                                            message = "Cheered for ${contestant.name} (${contestant.alias})!",
-                                        )
-                                        scope.launch {
-                                            snackbarHostState.showSnackbar("Cheered for ${contestant.name}!")
-                                        }
-                                    },
-                                    onScheduleVotingDeadlineAlarm = { seconds ->
-                                        val alarmId = "alarm_voting_deadline_${kotlin.random.Random.nextLong(1000000, 9999999)}"
+                                    onReaction = { c, type -> onReaction(c, type) },
+                                    onScheduleVotingDeadlineAlarm = { delaySec ->
                                         notifier.scheduleAlarm(
-                                            id = alarmId,
-                                            title = "⏰ BigBoss Voting Deadline Alert",
-                                            message = "Voting lines close in 15 minutes! Use your remaining $dailyVotesRemaining votes now.",
-                                            delaySeconds = seconds,
+                                            id = "voting_deadline_alarm",
+                                            title = "Eviction Voting Deadline 🗳️",
+                                            message = "Voting lines close soon! Cast your final housemate votes now.",
+                                            delaySeconds = delaySec,
                                         )
                                         scope.launch {
-                                            snackbarHostState.showSnackbar("Voting deadline alarm scheduled for ${seconds}s!")
+                                            snackbarHostState.showSnackbar("Alarm set for $delaySec seconds!")
                                         }
                                     },
                                 )
@@ -479,17 +484,20 @@ fun App() {
                             AppTab.LEADERBOARD -> {
                                 LeaderboardScreenContent(
                                     contestants = contestants,
-                                    onScheduleEvictionAlert = { delaySeconds ->
-                                        val alarmId = "alarm_eviction_${kotlin.random.Random.nextLong(1000000, 9999999)}"
+                                    onReaction = { c, type -> onReaction(c, type) },
+                                    onScheduleEvictionAlert = { delaySec ->
                                         notifier.scheduleAlarm(
-                                            id = alarmId,
-                                            title = "🚨 BigBoss Weekend Ka Vaar Elimination",
-                                            message = "Elimination results are being announced by Bigg Boss now!",
-                                            delaySeconds = delaySeconds,
+                                            id = "eviction_alert_alarm",
+                                            title = "Eviction Danger Countdown 🚨",
+                                            message = "Live eviction round is about to commence! Check bottom housemates.",
+                                            delaySeconds = delaySec,
                                         )
                                         scope.launch {
-                                            snackbarHostState.showSnackbar("Eviction alert scheduled (${delaySeconds}s timer)!")
+                                            snackbarHostState.showSnackbar("Eviction alarm set for $delaySec seconds!")
                                         }
+                                    },
+                                    onShowSnackbar = { msg ->
+                                        scope.launch { snackbarHostState.showSnackbar(msg) }
                                     },
                                 )
                             }
@@ -498,33 +506,25 @@ fun App() {
                                 FanPredictionLeagueContent(
                                     fanScore = fanScore,
                                     predictions = predictions,
-                                    onSelectAnswer = { predId, selectedOpt ->
+                                    onSelectAnswer = { predId, chosenOption ->
                                         predictions = predictions.map { p ->
                                             if (p.id == predId) {
-                                                val isFirstVote = p.userSelectedOption == null
-                                                if (isFirstVote) {
-                                                    val newScore = fanScore + p.pointsReward
-                                                    fanScore = newScore
-                                                    repository.saveFanScore(newScore)
-                                                    scope.launch {
-                                                        snackbarHostState.showSnackbar("+${p.pointsReward} Points Earned! Total Score: $newScore")
-                                                    }
-                                                }
-                                                repository.savePredictionAnswer(predId, selectedOpt)
-                                                p.copy(userSelectedOption = selectedOpt)
+                                                val updated = p.copy(userSelectedOption = chosenOption)
+                                                repository.savePredictionAnswer(predId, chosenOption)
+                                                updated
                                             } else p
+                                        }
+                                        val newScore = fanScore + 50
+                                        fanScore = newScore
+                                        repository.saveFanScore(newScore)
+                                        scope.launch {
+                                            snackbarHostState.showSnackbar("Prediction locked! +50 Fan Points earned 🏆")
                                         }
                                     },
                                     onResetPredictions = {
-                                        fanScore = 480
-                                        repository.saveFanScore(480)
-                                        predictions = SamplePredictions.getInitialPredictions().map { p ->
-                                            repository.savePredictionAnswer(p.id, "")
-                                            p.copy(userSelectedOption = null)
-                                        }
-                                        scope.launch {
-                                            snackbarHostState.showSnackbar("Fan League predictions reset!")
-                                        }
+                                        predictions = SamplePredictions.getInitialPredictions()
+                                        predictions.forEach { p -> repository.savePredictionAnswer(p.id, "") }
+                                        scope.launch { snackbarHostState.showSnackbar("Predictions reset.") }
                                     },
                                 )
                             }
@@ -550,39 +550,32 @@ fun App() {
                                         }
                                         repository.deleteNote(task.id)
                                         tasks = repository.loadNotes()
-                                        scope.launch {
-                                            snackbarHostState.showSnackbar("Deleted note: ${task.title}")
-                                        }
+                                        scope.launch { snackbarHostState.showSnackbar("Note deleted") }
                                     },
                                     onNotifyNow = { task ->
                                         notifier.sendNotification(
-                                            title = "Reminder: ${task.title}",
-                                            message = task.description.ifBlank { "Don't miss today's Bigg Boss episode!" },
+                                            title = "⏰ ${task.title}",
+                                            message = task.description.ifBlank { "Reminder for category: ${task.category}" },
                                         )
+                                        scope.launch { snackbarHostState.showSnackbar("Immediate notification sent!") }
                                     },
-                                    onAddQuickPreset = { title, desc, category, delaySec ->
+                                    onAddQuickPreset = { title, desc, cat, delay ->
+                                        val newId = "task_quick_${Random.nextLong(100000, 999999)}"
                                         val newTask = NoteTask(
-                                            id = "task_preset_${kotlin.random.Random.nextLong(1000000, 9999999)}",
+                                            id = newId,
                                             title = title,
                                             description = desc,
-                                            category = category,
-                                            timerDelaySeconds = delaySec,
-                                            isAlarmScheduled = delaySec > 0,
+                                            category = cat,
+                                            isCompleted = false,
+                                            createdAtMillis = 0L,
+                                            timerDelaySeconds = delay,
+                                            isAlarmScheduled = true,
                                         )
-                                        if (delaySec > 0) {
-                                            notifier.scheduleAlarm(
-                                                id = newTask.id,
-                                                title = "⏰ $title",
-                                                message = desc,
-                                                delaySeconds = delaySec,
-                                            )
-                                        }
-                                        val updated = listOf(newTask) + tasks
-                                        tasks = updated
-                                        repository.saveNotes(updated)
-                                        scope.launch {
-                                            snackbarHostState.showSnackbar("Added preset: $title with ${delaySec}s alarm!")
-                                        }
+                                        val updatedTasks = tasks + newTask
+                                        tasks = updatedTasks
+                                        repository.saveNotes(updatedTasks)
+                                        notifier.scheduleAlarm(newId, title, desc, delay)
+                                        scope.launch { snackbarHostState.showSnackbar("Preset added & alarm scheduled for ${delay}s!") }
                                     },
                                 )
                             }
@@ -590,293 +583,363 @@ fun App() {
                     }
                 }
             }
-        }
 
-        // Phase 4: Biometric & OTP Verification Challenge Dialog
-        if (activeChallenge != null && pendingVoteContestant != null) {
-            val challenge = activeChallenge!!
-            val contestant = pendingVoteContestant!!
-
-            AlertDialog(
-                onDismissRequest = {
-                    activeChallenge = null
-                    pendingVoteContestant = null
-                },
-                title = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(challenge.method.icon, fontSize = 24.sp)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Anti-Bot Verification", fontWeight = FontWeight.Bold)
-                    }
-                },
-                text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text(
-                            "To ensure fair voting and prevent bot automation, please verify your vote for ${contestant.name}.",
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-
-                        if (challenge.method == VerificationMethod.BIOMETRIC) {
-                            Card(
-                                colors = CardDefaults.cardColors(
-                                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                ),
+            // --- Add / Edit Note Dialog ---
+            if (showAddEditDialog) {
+                AlertDialog(
+                    onDismissRequest = { showAddEditDialog = false },
+                    title = { Text(if (editingTaskId == null) "Create Show Note & Alarm" else "Edit Show Note") },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            OutlinedTextField(
+                                value = taskTitle,
+                                onValueChange = { taskTitle = it },
+                                label = { Text("Title / Alert Name") },
+                                singleLine = true,
                                 modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Column(modifier = Modifier.padding(14.dp)) {
-                                    Text("🔒 Touch Sensor / Camera Active", fontWeight = FontWeight.SemiBold)
-                                    Spacer(modifier = Modifier.height(4.dp))
-                                    Text(
-                                        "Authenticate with fingerprint, FaceID, or system lock to cast vote.",
-                                        style = MaterialTheme.typography.bodySmall,
+                            )
+
+                            OutlinedTextField(
+                                value = taskDescription,
+                                onValueChange = { taskDescription = it },
+                                label = { Text("Details / Discussion Notes") },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+
+                            Text("Category", style = MaterialTheme.typography.bodySmall)
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                listOf("Eviction Alert", "Show Note", "Nomination Watch").forEach { cat ->
+                                    FilterChip(
+                                        selected = taskCategory == cat,
+                                        onClick = { taskCategory = cat },
+                                        label = { Text(cat, fontSize = 11.sp) },
                                     )
                                 }
                             }
 
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Checkbox(
+                                    checked = enableAlarm,
+                                    onCheckedChange = { enableAlarm = it },
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Schedule System Notification Alarm")
+                            }
+
+                            if (enableAlarm) {
+                                Text("Timer Delay", style = MaterialTheme.typography.bodySmall)
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    items(listOf(10, 30, 60, 300, 900, 3600)) { seconds ->
+                                        val label = when {
+                                            seconds < 60 -> "${seconds}s"
+                                            seconds < 3600 -> "${seconds / 60}m"
+                                            else -> "${seconds / 3600}h"
+                                        }
+                                        FilterChip(
+                                            selected = selectedTimerSeconds == seconds,
+                                            onClick = { selectedTimerSeconds = seconds },
+                                            label = { Text(label) },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        Button(
+                            onClick = {
+                                if (taskTitle.isNotBlank()) {
+                                    val idToUse = editingTaskId ?: "task_${Random.nextLong(100000, 999999)}"
+                                    val newTask = NoteTask(
+                                        id = idToUse,
+                                        title = taskTitle,
+                                        description = taskDescription,
+                                        category = taskCategory,
+                                        isCompleted = false,
+                                        createdAtMillis = 0L,
+                                        timerDelaySeconds = if (enableAlarm) selectedTimerSeconds else 0,
+                                        isAlarmScheduled = enableAlarm,
+                                    )
+
+                                    val updatedList = if (editingTaskId == null) {
+                                        tasks + newTask
+                                    } else {
+                                        tasks.map { if (it.id == editingTaskId) newTask else it }
+                                    }
+
+                                    tasks = updatedList
+                                    repository.saveNotes(updatedList)
+
+                                    if (enableAlarm) {
+                                        notifier.scheduleAlarm(
+                                            id = idToUse,
+                                            title = taskTitle,
+                                            message = taskDescription.ifBlank { "Show reminder alert triggered!" },
+                                            delaySeconds = selectedTimerSeconds,
+                                        )
+                                    } else {
+                                        notifier.cancelAlarm(idToUse)
+                                    }
+
+                                    showAddEditDialog = false
+                                }
+                            },
+                        ) {
+                            Text("Save Note")
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { showAddEditDialog = false }) {
+                            Text("Cancel")
+                        }
+                    },
+                )
+            }
+
+            // --- Control Center & Preferences Dialog ---
+            if (showControlCenterDialog) {
+                AlertDialog(
+                    onDismissRequest = { showControlCenterDialog = false },
+                    title = { Text("⚙️ Settings & Data Control") },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                            Card(
+                                colors = CardDefaults.cardColors(
+                                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                                ),
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(12.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text("Anti-Bot Verification", fontWeight = FontWeight.Bold)
+                                        Text(
+                                            "Biometric & OTP challenge before voting",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    Switch(
+                                        checked = isStrictMode,
+                                        onCheckedChange = { checked ->
+                                            isStrictMode = checked
+                                            securityManager.isStrictModeEnabled = checked
+                                        },
+                                    )
+                                }
+                            }
+
+                            Text("App Theme Mode", fontWeight = FontWeight.Bold)
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                Button(
-                                    onClick = {
-                                        securityManager.requestBiometricAuth(
-                                            contestantName = contestant.name,
-                                            onSuccess = {
-                                                activeChallenge = null
-                                                val toVote = pendingVoteContestant
-                                                pendingVoteContestant = null
-                                                if (toVote != null) {
-                                                    executeConfirmedVote(toVote)
-                                                }
-                                            },
-                                            onError = { err ->
-                                                scope.launch {
-                                                    snackbarHostState.showSnackbar("Biometric error: $err")
-                                                }
-                                            },
-                                        )
-                                    },
-                                    modifier = Modifier.weight(1f),
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = MaterialTheme.colorScheme.primary,
-                                    ),
-                                ) {
-                                    Text("Authenticate Now 👆")
-                                }
-
-                                TextButton(
-                                    onClick = {
-                                        // Fallback to OTP Challenge
-                                        activeChallenge = securityManager.generateOtpChallenge(contestant.name)
-                                        otpInput = ""
-                                        otpError = ""
-                                    },
-                                ) {
-                                    Text("Use OTP Code")
+                                ThemeMode.entries.forEach { mode ->
+                                    FilterChip(
+                                        selected = currentThemeMode == mode.name,
+                                        onClick = {
+                                            currentThemeMode = mode.name
+                                            repository.saveThemeMode(mode.name)
+                                        },
+                                        label = { Text("${mode.icon} ${mode.title}", fontSize = 11.sp) },
+                                        modifier = Modifier.weight(1f),
+                                    )
                                 }
                             }
-                        } else {
-                            // OTP Challenge
-                            Card(
-                                colors = CardDefaults.cardColors(
-                                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                ),
+
+                            Text("Data Actions", fontWeight = FontWeight.Bold)
+                            Row(
                                 modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                Column(modifier = Modifier.padding(12.dp)) {
+                                OutlinedButton(
+                                    onClick = {
+                                        repository.resetDailyVotes()
+                                        dailyVotesRemaining = repository.loadDailyVotesRemaining()
+                                        scope.launch { snackbarHostState.showSnackbar("Votes reset to 10!") }
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    Text("Reset Quota", fontSize = 11.sp)
+                                }
+
+                                OutlinedButton(
+                                    onClick = {
+                                        repository.resetAllData()
+                                        contestants = repository.loadContestants()
+                                        dailyVotesRemaining = repository.loadDailyVotesRemaining()
+                                        userVoteHistory = repository.loadUserVoteHistory()
+                                        tasks = repository.loadNotes()
+                                        fanScore = repository.loadFanScore()
+                                        scope.launch { snackbarHostState.showSnackbar("All app data reset to baseline!") }
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    Text("Full Reset 🔄", fontSize = 11.sp)
+                                }
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        Button(onClick = { showControlCenterDialog = false }) {
+                            Text("Done")
+                        }
+                    },
+                )
+            }
+
+            // --- Phase 4: Verification Challenge Dialog ---
+            val challenge = activeChallenge
+            val contestantToVote = pendingVoteContestant
+            if (challenge != null && contestantToVote != null) {
+                AlertDialog(
+                    onDismissRequest = {
+                        activeChallenge = null
+                        pendingVoteContestant = null
+                    },
+                    title = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(challenge.method.icon, fontSize = 24.sp)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Anti-Bot Verification", fontWeight = FontWeight.Bold)
+                        }
+                    },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text(
+                                "To prevent bot script manipulation, please authenticate to confirm vote for ${contestantToVote.name}.",
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+
+                            if (challenge.method == VerificationMethod.BIOMETRIC) {
+                                Card(
+                                    colors = CardDefaults.cardColors(
+                                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    ),
+                                ) {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(14.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                    ) {
+                                        Text("👆", fontSize = 42.sp)
+                                        Spacer(modifier = Modifier.height(6.dp))
+                                        Text(
+                                            "Biometric Sensor Active",
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        )
+                                        Text(
+                                            "Touch fingerprint sensor or face unlock",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
+                                        )
+                                    }
+                                }
+                            } else {
+                                Card(
+                                    colors = CardDefaults.cardColors(
+                                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                    ),
+                                ) {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(12.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                    ) {
+                                        Text(
+                                            "Your Verification OTP Code:",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        )
+                                        Text(
+                                            challenge.generatedOtpCode,
+                                            style = MaterialTheme.typography.headlineMedium,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = MaterialTheme.colorScheme.secondary,
+                                        )
+                                    }
+                                }
+
+                                OutlinedTextField(
+                                    value = otpInput,
+                                    onValueChange = {
+                                        otpInput = it
+                                        otpError = ""
+                                    },
+                                    label = { Text("Enter 6-Digit OTP Code") },
+                                    singleLine = true,
+                                    isError = otpError.isNotBlank(),
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+
+                                if (otpError.isNotBlank()) {
                                     Text(
-                                        "📱 Security OTP Generated:",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.Bold,
-                                    )
-                                    Spacer(modifier = Modifier.height(4.dp))
-                                    Text(
-                                        challenge.generatedOtpCode,
-                                        style = MaterialTheme.typography.headlineMedium,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                    )
-                                    Text(
-                                        "Enter this 6-digit challenge code below to confirm human interaction.",
+                                        otpError,
+                                        color = MaterialTheme.colorScheme.error,
                                         style = MaterialTheme.typography.bodySmall,
                                     )
                                 }
                             }
-
-                            OutlinedTextField(
-                                value = otpInput,
-                                onValueChange = {
-                                    otpInput = it.take(6)
-                                    otpError = ""
-                                },
-                                label = { Text("Enter 6-digit Code") },
-                                modifier = Modifier.fillMaxWidth(),
-                                isError = otpError.isNotBlank(),
-                                supportingText = if (otpError.isNotBlank()) {
-                                    { Text(otpError, color = MaterialTheme.colorScheme.error) }
-                                } else null,
-                            )
                         }
-                    }
-                },
-                confirmButton = {
-                    if (challenge.method == VerificationMethod.OTP) {
-                        Button(
-                            onClick = {
-                                if (otpInput.trim() == challenge.generatedOtpCode.trim()) {
-                                    activeChallenge = null
-                                    val toVote = pendingVoteContestant
-                                    pendingVoteContestant = null
-                                    if (toVote != null) {
-                                        executeConfirmedVote(toVote)
+                    },
+                    confirmButton = {
+                        if (challenge.method == VerificationMethod.BIOMETRIC) {
+                            Button(
+                                onClick = {
+                                    securityManager.requestBiometricAuth(
+                                        contestantName = contestantToVote.name,
+                                        onSuccess = {
+                                            executeConfirmedVote(contestantToVote)
+                                            activeChallenge = null
+                                            pendingVoteContestant = null
+                                        },
+                                        onError = { err ->
+                                            scope.launch { snackbarHostState.showSnackbar("Biometric Error: $err") }
+                                        },
+                                    )
+                                },
+                            ) {
+                                Text("Scan Biometrics 🔒")
+                            }
+                        } else {
+                            Button(
+                                onClick = {
+                                    if (otpInput.trim() == challenge.generatedOtpCode) {
+                                        executeConfirmedVote(contestantToVote)
+                                        activeChallenge = null
+                                        pendingVoteContestant = null
+                                    } else {
+                                        otpError = "Incorrect OTP code. Try again."
                                     }
+                                },
+                            ) {
+                                Text("Verify & Vote 🗳️")
+                            }
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(
+                            onClick = {
+                                if (challenge.method == VerificationMethod.BIOMETRIC) {
+                                    activeChallenge = securityManager.generateOtpChallenge(contestantToVote.name)
                                 } else {
-                                    otpError = "Incorrect verification code. Please try again."
+                                    activeChallenge = null
+                                    pendingVoteContestant = null
                                 }
                             },
                         ) {
-                            Text("Verify & Vote 🗳️")
+                            Text(if (challenge.method == VerificationMethod.BIOMETRIC) "Use OTP Code 📱" else "Cancel")
                         }
-                    }
-                },
-                dismissButton = {
-                    TextButton(
-                        onClick = {
-                            activeChallenge = null
-                            pendingVoteContestant = null
-                        },
-                    ) {
-                        Text("Cancel")
-                    }
-                },
-            )
-        }
-
-        if (showAddEditDialog) {
-            val isEditing = editingTaskId != null
-            val dialogTitle = if (isEditing) "Edit Show Note / Alarm" else "Add New Show Note / Alarm"
-            val timerOptions = listOf(
-                10 to "10 Sec",
-                30 to "30 Sec",
-                60 to "1 Min",
-                300 to "5 Min",
-                900 to "15 Min",
-                3600 to "1 Hour",
-            )
-            val categories = listOf("Show Note", "Eviction Alert", "Nomination Watch", "General")
-
-            AlertDialog(
-                onDismissRequest = { showAddEditDialog = false },
-                title = { Text(dialogTitle, fontWeight = FontWeight.Bold) },
-                text = {
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        OutlinedTextField(
-                            value = taskTitle,
-                            onValueChange = { taskTitle = it },
-                            label = { Text("Title") },
-                            modifier = Modifier.fillMaxWidth(),
-                            singleLine = true,
-                        )
-                        OutlinedTextField(
-                            value = taskDescription,
-                            onValueChange = { taskDescription = it },
-                            label = { Text("Details / Prediction") },
-                            modifier = Modifier.fillMaxWidth(),
-                            maxLines = 3,
-                        )
-
-                        Text("Category", style = MaterialTheme.typography.labelMedium)
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            items(categories) { cat ->
-                                FilterChip(
-                                    selected = taskCategory == cat,
-                                    onClick = { taskCategory = cat },
-                                    label = { Text(cat, fontSize = 12.sp) },
-                                )
-                            }
-                        }
-
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(
-                                checked = enableAlarm,
-                                onCheckedChange = { enableAlarm = it },
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Schedule Cross-Platform Alarm", style = MaterialTheme.typography.bodyMedium)
-                        }
-
-                        if (enableAlarm) {
-                            Text(
-                                "Alarm Timer Delay:",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                items(timerOptions) { (seconds, label) ->
-                                    FilterChip(
-                                        selected = selectedTimerSeconds == seconds,
-                                        onClick = { selectedTimerSeconds = seconds },
-                                        label = { Text(label, fontSize = 11.sp) },
-                                    )
-                                }
-                            }
-                        }
-                    }
-                },
-                confirmButton = {
-                    Button(
-                        onClick = {
-                            if (taskTitle.isNotBlank()) {
-                                val currentId = editingTaskId
-                                    ?: "task_${kotlin.random.Random.nextLong(1000000, 9999999)}"
-
-                                val currentTasks = repository.loadNotes()
-                                val oldTask = currentTasks.firstOrNull { it.id == currentId }
-
-                                val updatedTask = NoteTask(
-                                    id = currentId,
-                                    title = taskTitle.trim(),
-                                    description = taskDescription.trim(),
-                                    category = taskCategory,
-                                    isCompleted = oldTask?.isCompleted ?: false,
-                                    timerDelaySeconds = if (enableAlarm) selectedTimerSeconds else 0,
-                                    isAlarmScheduled = enableAlarm,
-                                )
-
-                                if (enableAlarm) {
-                                    notifier.scheduleAlarm(
-                                        id = updatedTask.id,
-                                        title = "⏰ ${updatedTask.title}",
-                                        message = updatedTask.description.ifBlank { "Scheduled show reminder timer finished!" },
-                                        delaySeconds = selectedTimerSeconds,
-                                    )
-                                } else if (oldTask?.isAlarmScheduled == true) {
-                                    notifier.cancelAlarm(currentId)
-                                }
-
-                                val updatedList = if (isEditing) {
-                                    currentTasks.map { if (it.id == currentId) updatedTask else it }
-                                } else {
-                                    listOf(updatedTask) + currentTasks
-                                }
-
-                                repository.saveNotes(updatedList)
-                                tasks = updatedList
-                                showAddEditDialog = false
-                            }
-                        },
-                    ) {
-                        Text(if (isEditing) "Update" else "Save & Set Alarm")
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { showAddEditDialog = false }) {
-                        Text("Cancel")
-                    }
-                },
-            )
+                    },
+                )
+            }
         }
     }
 }
@@ -893,23 +956,45 @@ fun AdaptiveVotingHub(
     dailyVotesRemaining: Int,
     userVoteHistory: Map<String, Int>,
     activeFilter: String,
+    searchQuery: String,
+    sortOption: String,
     syncLogs: List<SyncAuditLog>,
     isStrictMode: Boolean,
     onFilterChange: (String) -> Unit,
+    onSearchQueryChange: (String) -> Unit,
+    onSortOptionChange: (String) -> Unit,
     onVote: (Contestant) -> Unit,
     onResetVotes: () -> Unit,
-    onCheer: (Contestant) -> Unit,
+    onReaction: (Contestant, String) -> Unit,
     onScheduleVotingDeadlineAlarm: (Int) -> Unit,
 ) {
     val totalVotes = contestants.sumOf { it.votes }.coerceAtLeast(1)
-    val filteredContestants = when (activeFilter) {
-        "Nominated" -> contestants.filter { it.isNominated }
-        "Safe" -> contestants.filter { !it.isNominated }
-        else -> contestants
+
+    // Filter by Nominated/Safe + Search Query
+    val filteredContestants = contestants.filter { contestant ->
+        val matchesFilter = when (activeFilter) {
+            "Nominated" -> contestant.isNominated
+            "Safe" -> !contestant.isNominated
+            else -> true
+        }
+        val matchesSearch = searchQuery.isBlank() ||
+            contestant.name.contains(searchQuery, ignoreCase = true) ||
+            contestant.alias.contains(searchQuery, ignoreCase = true) ||
+            contestant.profession.contains(searchQuery, ignoreCase = true)
+
+        matchesFilter && matchesSearch
     }
 
-    val selectedContestant = contestants.firstOrNull { it.id == selectedContestantId }
-        ?: contestants.firstOrNull()
+    // Sort Contestants
+    val sortedContestants = when (sortOption) {
+        "Name 🔤" -> filteredContestants.sortedBy { it.name }
+        "Risk ⚠️" -> filteredContestants.sortedWith(compareBy({ !it.isNominated }, { it.votes }))
+        "Hype 🔥" -> filteredContestants.sortedByDescending { it.hypeCount + it.loveCount + it.winnerCount }
+        else -> filteredContestants.sortedByDescending { it.votes }
+    }
+
+    val selectedContestant = sortedContestants.firstOrNull { it.id == selectedContestantId }
+        ?: sortedContestants.firstOrNull()
 
     if (isExpandedScreen) {
         // Multi-Pane Two-Column Layout for Desktop / Tablets / Unfolded Foldables
@@ -919,7 +1004,7 @@ fun AdaptiveVotingHub(
                 .padding(16.dp),
             horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            // Left Pane: Contestant List & Quick Actions (takes 60% of screen)
+            // Left Pane: Contestant List & Quick Actions (takes 58% of screen)
             Column(
                 modifier = Modifier
                     .weight(0.58f)
@@ -934,10 +1019,22 @@ fun AdaptiveVotingHub(
 
                 Spacer(modifier = Modifier.height(10.dp))
 
-                FilterRow(
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = onSearchQueryChange,
+                    label = { Text("Search housemates by name or alias...") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                FilterAndSortControls(
                     contestants = contestants,
                     activeFilter = activeFilter,
+                    activeSort = sortOption,
                     onFilterChange = onFilterChange,
+                    onSortChange = onSortOptionChange,
                 )
 
                 Spacer(modifier = Modifier.height(10.dp))
@@ -946,7 +1043,7 @@ fun AdaptiveVotingHub(
                     modifier = Modifier.fillMaxSize(),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    items(filteredContestants, key = { it.id }) { contestant ->
+                    items(sortedContestants, key = { it.id }) { contestant ->
                         val isSelected = contestant.id == selectedContestant?.id
                         val percentage = (contestant.votes.toFloat() / totalVotes.toFloat())
                         val userVotesForThis = userVoteHistory[contestant.id] ?: 0
@@ -959,7 +1056,7 @@ fun AdaptiveVotingHub(
                             isSelected = isSelected,
                             onCardClick = { onSelectContestant(contestant.id) },
                             onVote = { onVote(contestant) },
-                            onCheer = { onCheer(contestant) },
+                            onReaction = { type -> onReaction(contestant, type) },
                         )
                     }
                 }
@@ -982,7 +1079,7 @@ fun AdaptiveVotingHub(
                         userVotes = userVoteHistory[selectedContestant.id] ?: 0,
                         canVote = (dailyVotesRemaining > 0) && selectedContestant.isNominated,
                         onVote = { onVote(selectedContestant) },
-                        onCheer = { onCheer(selectedContestant) },
+                        onReaction = { type -> onReaction(selectedContestant, type) },
                     )
                 }
 
@@ -1077,14 +1174,26 @@ fun AdaptiveVotingHub(
             }
 
             item(span = { GridItemSpan(maxLineSpan) }) {
-                FilterRow(
-                    contestants = contestants,
-                    activeFilter = activeFilter,
-                    onFilterChange = onFilterChange,
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = onSearchQueryChange,
+                    label = { Text("Search housemates...") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
                 )
             }
 
-            items(filteredContestants, key = { it.id }) { contestant ->
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                FilterAndSortControls(
+                    contestants = contestants,
+                    activeFilter = activeFilter,
+                    activeSort = sortOption,
+                    onFilterChange = onFilterChange,
+                    onSortChange = onSortOptionChange,
+                )
+            }
+
+            items(sortedContestants, key = { it.id }) { contestant ->
                 val percentage = (contestant.votes.toFloat() / totalVotes.toFloat())
                 val userVotesForThis = userVoteHistory[contestant.id] ?: 0
 
@@ -1096,7 +1205,45 @@ fun AdaptiveVotingHub(
                     isSelected = false,
                     onCardClick = {},
                     onVote = { onVote(contestant) },
-                    onCheer = { onCheer(contestant) },
+                    onReaction = { type -> onReaction(contestant, type) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun FilterAndSortControls(
+    contestants: List<Contestant>,
+    activeFilter: String,
+    activeSort: String,
+    onFilterChange: (String) -> Unit,
+    onSortChange: (String) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(listOf("All", "Nominated", "Safe")) { filter ->
+                FilterChip(
+                    selected = activeFilter == filter,
+                    onClick = { onFilterChange(filter) },
+                    label = {
+                        val count = when (filter) {
+                            "Nominated" -> contestants.count { it.isNominated }
+                            "Safe" -> contestants.count { !it.isNominated }
+                            else -> contestants.size
+                        }
+                        Text("$filter ($count)")
+                    },
+                )
+            }
+        }
+
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            items(listOf("Votes 📈", "Name 🔤", "Risk ⚠️", "Hype 🔥")) { sort ->
+                FilterChip(
+                    selected = activeSort == sort,
+                    onClick = { onSortChange(sort) },
+                    label = { Text(sort, fontSize = 11.sp) },
                 )
             }
         }
@@ -1190,33 +1337,6 @@ fun VotingHeaderCard(
 }
 
 @Composable
-fun FilterRow(
-    contestants: List<Contestant>,
-    activeFilter: String,
-    onFilterChange: (String) -> Unit,
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        listOf("All", "Nominated", "Safe").forEach { filter ->
-            FilterChip(
-                selected = activeFilter == filter,
-                onClick = { onFilterChange(filter) },
-                label = {
-                    val count = when (filter) {
-                        "Nominated" -> contestants.count { it.isNominated }
-                        "Safe" -> contestants.count { !it.isNominated }
-                        else -> contestants.size
-                    }
-                    Text("$filter ($count)")
-                },
-            )
-        }
-    }
-}
-
-@Composable
 fun ContestantVotingCard(
     contestant: Contestant,
     votePercentage: Float,
@@ -1225,7 +1345,7 @@ fun ContestantVotingCard(
     isSelected: Boolean,
     onCardClick: () -> Unit,
     onVote: () -> Unit,
-    onCheer: () -> Unit,
+    onReaction: (String) -> Unit,
 ) {
     Card(
         modifier = Modifier
@@ -1353,30 +1473,38 @@ fun ContestantVotingCard(
                 trackColor = MaterialTheme.colorScheme.surfaceVariant,
             )
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
+            // Live Fan Reactions Row
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
+                AssistChip(
+                    onClick = { onReaction("hype") },
+                    label = { Text("🔥 ${contestant.hypeCount}", fontSize = 11.sp) },
+                )
+                AssistChip(
+                    onClick = { onReaction("love") },
+                    label = { Text("💖 ${contestant.loveCount}", fontSize = 11.sp) },
+                )
+                AssistChip(
+                    onClick = { onReaction("winner") },
+                    label = { Text("👑 ${contestant.winnerCount}", fontSize = 11.sp) },
+                )
+
+                Spacer(modifier = Modifier.weight(1f))
+
                 Button(
                     onClick = onVote,
                     enabled = canVote,
-                    modifier = Modifier.weight(1f),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.primary,
                     ),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
                 ) {
-                    Text(if (contestant.isNominated) "Vote 🗳️" else "Safe")
-                }
-
-                Button(
-                    onClick = onCheer,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.secondary,
-                    ),
-                ) {
-                    Text("Cheer 🦁")
+                    Text(if (contestant.isNominated) "Vote 🗳️" else "Safe", fontSize = 12.sp)
                 }
             }
         }
@@ -1390,7 +1518,7 @@ fun ContestantDetailPane(
     userVotes: Int,
     canVote: Boolean,
     onVote: () -> Unit,
-    onCheer: () -> Unit,
+    onReaction: (String) -> Unit,
 ) {
     val percentage = (contestant.votes.toFloat() / totalVotes.toFloat())
 
@@ -1455,6 +1583,34 @@ fun ContestantDetailPane(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
 
+            Spacer(modifier = Modifier.height(14.dp))
+
+            Text("Fan Live Hype & Reactions", fontWeight = FontWeight.SemiBold)
+            Spacer(modifier = Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = { onReaction("hype") },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text("🔥 ${contestant.hypeCount} Hype", fontSize = 12.sp)
+                }
+                Button(
+                    onClick = { onReaction("love") },
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE91E63)),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text("💖 ${contestant.loveCount} Support", fontSize = 12.sp)
+                }
+                Button(
+                    onClick = { onReaction("winner") },
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFFB300)),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text("👑 ${contestant.winnerCount} Crown", fontSize = 12.sp)
+                }
+            }
+
             Spacer(modifier = Modifier.height(16.dp))
 
             Card(
@@ -1492,29 +1648,15 @@ fun ContestantDetailPane(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            Row(
+            Button(
+                onClick = onVote,
+                enabled = canVote,
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                ),
             ) {
-                Button(
-                    onClick = onVote,
-                    enabled = canVote,
-                    modifier = Modifier.weight(1f),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                    ),
-                ) {
-                    Text(if (contestant.isNominated) "Cast Vote 🗳️" else "Immune")
-                }
-
-                Button(
-                    onClick = onCheer,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.secondary,
-                    ),
-                ) {
-                    Text("Fan Cheer 🦁")
-                }
+                Text(if (contestant.isNominated) "Cast Official Vote 🗳️" else "Housemate Immune")
             }
         }
     }
@@ -1523,11 +1665,27 @@ fun ContestantDetailPane(
 @Composable
 fun LeaderboardScreenContent(
     contestants: List<Contestant>,
+    onReaction: (Contestant, String) -> Unit,
     onScheduleEvictionAlert: (Int) -> Unit,
+    onShowSnackbar: (String) -> Unit,
 ) {
     val totalVotes = contestants.sumOf { it.votes }.coerceAtLeast(1)
     val sortedContestants = contestants.sortedByDescending { it.votes }
     val bottomTwoNominated = sortedContestants.filter { it.isNominated }.takeLast(2)
+
+    var simulatedBoostVotes by rememberSaveable { mutableFloatStateOf(0f) }
+    var selectedSimulatedContestantId by rememberSaveable {
+        mutableStateOf(bottomTwoNominated.firstOrNull()?.id ?: sortedContestants.firstOrNull()?.id ?: "")
+    }
+
+    // Compute simulated vote standings
+    val simulatedContestants = contestants.map { c ->
+        if (c.id == selectedSimulatedContestantId) {
+            c.copy(votes = c.votes + simulatedBoostVotes.toInt())
+        } else c
+    }.sortedByDescending { it.votes }
+
+    val simulatedTotalVotes = simulatedContestants.sumOf { it.votes }.coerceAtLeast(1)
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -1584,6 +1742,79 @@ fun LeaderboardScreenContent(
             }
         }
 
+        // --- Interactive Eviction Danger Zone Simulator ---
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                ),
+            ) {
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            "🧪 Eviction What-If Simulator",
+                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.titleSmall,
+                        )
+                        Badge(containerColor = MaterialTheme.colorScheme.secondary) {
+                            Text("Interactive", color = Color.White, fontSize = 10.sp)
+                        }
+                    }
+
+                    Text(
+                        "Simulate adding fan votes to see how housemate rank & danger zone shifts!",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(contestants.filter { it.isNominated }) { c ->
+                            FilterChip(
+                                selected = selectedSimulatedContestantId == c.id,
+                                onClick = {
+                                    selectedSimulatedContestantId = c.id
+                                },
+                                label = { Text("${c.avatarEmoji} ${c.name}", fontSize = 11.sp) },
+                            )
+                        }
+                    }
+
+                    val simContestant = contestants.firstOrNull { it.id == selectedSimulatedContestantId }
+                    if (simContestant != null) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            "Simulating +${simulatedBoostVotes.toInt()} votes for ${simContestant.name}",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Slider(
+                            value = simulatedBoostVotes,
+                            onValueChange = { simulatedBoostVotes = it },
+                            valueRange = 0f..10000f,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+
+                        TextButton(
+                            onClick = {
+                                val top1 = simulatedContestants.firstOrNull()?.name ?: ""
+                                val summary = "BigBoss Standings Update: #1 $top1 with ${simulatedContestants.firstOrNull()?.votes} votes! Total: $simulatedTotalVotes"
+                                onShowSnackbar("Summary copied: $summary")
+                            },
+                        ) {
+                            Text("📋 Export Standing Summary", fontSize = 12.sp)
+                        }
+                    }
+                }
+            }
+        }
+
         if (bottomTwoNominated.isNotEmpty()) {
             item {
                 Card(
@@ -1614,9 +1845,9 @@ fun LeaderboardScreenContent(
             }
         }
 
-        items(sortedContestants) { contestant ->
-            val rank = sortedContestants.indexOf(contestant) + 1
-            val percentage = (contestant.votes.toFloat() / totalVotes.toFloat())
+        items(simulatedContestants) { contestant ->
+            val rank = simulatedContestants.indexOf(contestant) + 1
+            val percentage = (contestant.votes.toFloat() / simulatedTotalVotes.toFloat())
             val medal = when (rank) {
                 1 -> "🥇"
                 2 -> "🥈"
@@ -1679,6 +1910,23 @@ fun LeaderboardScreenContent(
                                 else -> MaterialTheme.colorScheme.primary
                             },
                         )
+
+                        Spacer(modifier = Modifier.height(4.dp))
+
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            AssistChip(
+                                onClick = { onReaction(contestant, "hype") },
+                                label = { Text("🔥 ${contestant.hypeCount}", fontSize = 10.sp) },
+                            )
+                            AssistChip(
+                                onClick = { onReaction(contestant, "love") },
+                                label = { Text("💖 ${contestant.loveCount}", fontSize = 10.sp) },
+                            )
+                            AssistChip(
+                                onClick = { onReaction(contestant, "winner") },
+                                label = { Text("👑 ${contestant.winnerCount}", fontSize = 10.sp) },
+                            )
+                        }
                     }
 
                     Spacer(modifier = Modifier.width(12.dp))
@@ -1723,6 +1971,9 @@ fun NotesScreenContent(
             "Active" -> !task.isCompleted
             "Completed" -> task.isCompleted
             "Alarms" -> task.isAlarmScheduled
+            "Eviction Alert" -> task.category == "Eviction Alert"
+            "Show Note" -> task.category == "Show Note"
+            "Nomination Watch" -> task.category == "Nomination Watch"
             else -> true
         }
         matchesQuery && matchesFilter
@@ -1745,7 +1996,7 @@ fun NotesScreenContent(
 
         item {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(listOf("All", "Active", "Alarms", "Completed")) { tab ->
+                items(listOf("All", "Active", "Alarms", "Eviction Alert", "Show Note", "Nomination Watch", "Completed")) { tab ->
                     FilterChip(
                         selected = filterTab == tab,
                         onClick = { onFilterTabChange(tab) },
@@ -1948,6 +2199,8 @@ fun FanPredictionLeagueContent(
     onResetPredictions: () -> Unit,
 ) {
     val leaderboard = remember { SamplePredictions.getSeasonLeaderboard() }
+    val answeredCount = predictions.count { it.userSelectedOption != null }
+    val totalPredictions = predictions.size
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -2003,7 +2256,7 @@ fun FanPredictionLeagueContent(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            "Tier: 🌟 Rising Analyst (Rank #6)",
+                            "Tier: 🌟 Rising Analyst (Rank #6) • 🔥 3 Win Streak",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.primary,
@@ -2012,6 +2265,23 @@ fun FanPredictionLeagueContent(
                             Text("Reset Answers", fontSize = 12.sp)
                         }
                     }
+
+                    Spacer(modifier = Modifier.height(6.dp))
+
+                    Text(
+                        "Answered $answeredCount of $totalPredictions predictions",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    LinearProgressIndicator(
+                        progress = { if (totalPredictions > 0) answeredCount.toFloat() / totalPredictions.toFloat() else 0f },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp)
+                            .clip(RoundedCornerShape(3.dp)),
+                        color = MaterialTheme.colorScheme.secondary,
+                    )
                 }
             }
         }
@@ -2038,12 +2308,17 @@ fun FanPredictionLeagueContent(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.Top,
                     ) {
-                        Text(
-                            prediction.question,
-                            style = MaterialTheme.typography.bodyLarge,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.weight(1f),
-                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Badge(containerColor = MaterialTheme.colorScheme.primaryContainer) {
+                                Text(prediction.category, color = MaterialTheme.colorScheme.onPrimaryContainer, fontSize = 10.sp)
+                            }
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                prediction.question,
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
                         Badge(containerColor = MaterialTheme.colorScheme.secondaryContainer) {
                             Text(
                                 "+${prediction.pointsReward} Pts",
@@ -2138,7 +2413,13 @@ fun FanPredictionLeagueContent(
                     Spacer(modifier = Modifier.width(10.dp))
 
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(fan.name, fontWeight = FontWeight.Bold)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(fan.name, fontWeight = FontWeight.Bold)
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Badge(containerColor = MaterialTheme.colorScheme.secondaryContainer) {
+                                Text("🔥 ${fan.winStreak} Streak", color = MaterialTheme.colorScheme.onSecondaryContainer, fontSize = 10.sp)
+                            }
+                        }
                         Text(
                             "${fan.badge} • ${fan.accuracy} accuracy",
                             style = MaterialTheme.typography.bodySmall,
@@ -2156,4 +2437,3 @@ fun FanPredictionLeagueContent(
         }
     }
 }
-

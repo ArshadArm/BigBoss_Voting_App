@@ -8,13 +8,13 @@
 
 A single-codebase **Compose Multiplatform (CMP)** reality television fan engagement application targeting **Android**, **iOS**, **Desktop (JVM)**, and **Web (WebAssembly & JavaScript)**.
 
-This repository contains the complete implementation across all **5 development phases**: live eviction voting, biometric & OTP anti-bot authorization, real-time WebSocket poll updates, offline-first local persistence, adaptive multi-pane interfaces for foldables/tablets, and an interactive fan prediction league.
+This repository contains the complete implementation across all **5 development phases** plus newly shipped features: live eviction voting, biometric & OTP anti-bot authorization, real-time WebSocket poll updates, offline-first local persistence, adaptive multi-pane interfaces for foldables/tablets, interactive fan prediction league, **live fan emoji reaction hype engine**, **dynamic multi-theme switcher**, **Eviction What-If Simulator**, and **Control Center preference management**.
 
 ---
 
 ## 📑 Table of Contents
 1. [Architecture & System Flow](#-architecture--system-flow)
-2. [Complete 5-Phase Implementation Breakdown](#-complete-5-phase-implementation-breakdown)
+2. [Complete Feature Breakdown & New Shipments](#-complete-feature-breakdown--new-shipments)
 3. [Responsive Layouts & Breakpoints](#-responsive-layouts--breakpoints)
 4. [Supported Platforms & Hardware Abstractions](#-supported-platforms--hardware-abstractions)
 5. [User Manual & Step-by-Step Operations](#-user-manual--step-by-step-operations)
@@ -29,11 +29,12 @@ This repository contains the complete implementation across all **5 development 
 ```mermaid
 graph TD
     subgraph UI ["Compose Multiplatform UI (shared/commonMain)"]
-        Scaffold["Responsive Scaffold & Adaptive Navigation (BottomBar / NavigationRail)"]
-        Tab1["🗳️ Voting Hub"]
-        Tab2["📊 Poll Analytics & Eviction Danger Zone"]
-        Tab3["🏆 Fan Prediction League & Season Leaderboard"]
-        Tab4["⏰ Show Companion, Episode Notes & Alarms"]
+        Scaffold["Responsive Scaffold, Multi-Theme Engine & Adaptive Navigation (BottomBar / NavigationRail)"]
+        Tab1["🗳️ Voting Hub (Search, Sort & Fan Reactions)"]
+        Tab2["📊 Poll Analytics & Eviction What-If Simulator"]
+        Tab3["🏆 Fan Prediction League & Win Streaks"]
+        Tab4["⏰ Show Companion, Category Search & Alarms"]
+        ControlCenter["⚙️ Control Center & Data Preferences Dialog"]
     end
 
     subgraph Security ["Phase 4: Anti-Bot Verification Layer"]
@@ -43,14 +44,14 @@ graph TD
     end
 
     subgraph DomainData ["Domain & State (shared/commonMain)"]
-        Contestants["Contestant Model & Vote Allocation Engine"]
+        Contestants["Contestant Model, Votes & Fan Reaction Engine"]
         Predictions["FanPrediction & Season Points Model"]
         Notes["Show Notes & Category Search Engine"]
         Quota["Daily 10-Vote Quota Limiter"]
     end
 
     subgraph PersistenceAndSync ["Phase 2: Data Persistence & Sync Engine"]
-        Repo["VotingRepository"]
+        Repo["VotingRepository (Data Persistence & Reset Engine)"]
         Storage["LocalStorage Abstraction (SharedPreferences, Preferences, UserDefaults, WebStorage)"]
         Sync["RealtimeSyncEngine (WebSocket Client & Heartbeat Monitor)"]
     end
@@ -72,6 +73,7 @@ graph TD
     Scaffold --> Tab2
     Scaffold --> Tab3
     Scaffold --> Tab4
+    Scaffold --> ControlCenter
 
     Tab1 --> SecMgr
     SecMgr --> BioAuth
@@ -79,6 +81,7 @@ graph TD
 
     Tab1 --> Contestants
     Tab1 --> Quota
+    Tab2 --> Contestants
     Tab3 --> Predictions
     Tab4 --> Notes
 
@@ -108,13 +111,19 @@ graph TD
 
 ---
 
-## 🌟 Complete 5-Phase Implementation Breakdown
+## 🌟 Complete Feature Breakdown & New Shipments
 
-### 🗳️ Phase 1: Core Voting Hub, Analytics & Hardware Alarm Engine
+### 🗳️ Phase 1: Core Voting Hub, Search & Fan Reaction Engine
 - **Live Voting Hub**: Cast votes for nominated housemates with instant progress recalculation (`(votes / total) * 100`).
+- **🔥 Live Fan Hype & Emoji Reactions**: Interactive reaction buttons on every contestant card:
+  - 🔥 **Hype Counter**
+  - 💖 **Love & Support Counter**
+  - 👑 **Crown / Winner Counter**
+  All reaction counts update instantly and persist to local storage.
+- **🔍 Dynamic Search & Multi-Sort Engine**:
+  - Filter housemates instantly with a real-time search field (by name, alias, or profession).
+  - Sort housemates with quick filter chips: **Votes 📈** (descending), **Name 🔤** (alphabetical), **Risk ⚠️** (nomination risk), and **Hype 🔥** (most cheered).
 - **Quota Limiting**: Built-in 10 votes/day limit with remaining quota indicators and anti-mistake lockout on immune/safe contestants.
-- **Poll Analytics & Eviction Danger Zone**: Dynamic rankings with 🥇 Gold, 🥈 Silver, and 🥉 Bronze indicators, plus automated flagging of the bottom 2 nominated contestants at risk of eviction.
-- **Cross-Platform Alarms**: Platform-native timer alarms (10s, 30s, 1m, 5m, 15m, 1h) powered by Android `AlarmManager` wakeup intents, Desktop JVM `ScheduledThreadPool`, iOS `UNUserNotificationCenter`, and Web JavaScript timers.
 
 ### 💾 Phase 2: Offline Local Persistence & Real-Time WebSocket Sync
 - **Unified `LocalStorage`**: Low-overhead persistent key-value storage engine implemented natively on all four targets:
@@ -124,28 +133,33 @@ graph TD
   - **Web (Wasm & JS)**: Browser `window.localStorage` accessed via `@JsFun` interop.
 - **Real-Time WebSocket Synchronization**: `RealtimeSyncEngine` emulates live bidirectional updates (`wss://live.bigboss-voting.internal`):
   - Ingests incoming vote packets (+2 to +15 votes).
-  - Provides connection toggles (*Connected 🟢*, *Connecting 🟡*, *Disconnected ⚪*).
-  - Live rolling transaction audit log and one-tap manual sync button in the top app bar.
+  - Connection status toggle (*Live WebSocket 🟢*, *Connecting 🟡*, *Disconnected ⚪*).
+  - Live rolling audit transaction log feed.
 
-### 📱 Phase 3: Adaptive Multi-Pane Layouts for Foldables & Tablets
+### 📱 Phase 3: Adaptive Multi-Pane Layouts & Dynamic Multi-Theme Engine
+- **🎨 Dynamic Theme Customization**: Switch between 3 custom visual palettes via top app bar button:
+  - 👑 **Royalty Gold (Default)**: Dark obsidian background with vibrant amber and gold accents.
+  - 🌙 **Midnight Dark**: Deep slate navy with indigo and pink highlights.
+  - ☀️ **Studio Light**: Clean white layout with slate gray typography.
 - **Responsive Viewport Breakpoints (`BoxWithConstraints`)**:
   - **Compact (< 600dp)**: Standard smartphone mode with bottom `NavigationBar` and thumb-friendly single column scrolling.
   - **Medium (600dp – 839dp)**: Unfolded foldables and small tablets featuring a side `NavigationRail` and 2-column adaptive voting grid (`LazyVerticalGrid`).
   - **Expanded (>= 840dp)**: Large tablets (landscape) and desktop windows with a leading `NavigationRail` and a **Two-Column Master-Detail Layout**:
-    - **Master Column (Left ~58%)**: Voting cards, quick actions, and filter chips.
-    - **Detail Column (Right ~42%)**: Selected contestant deep strategy bio, user contribution breakdown, and live WebSocket audit feed.
-- **Configuration State Preservation**: All interactive states, selected targets, and draft inputs use `rememberSaveable` to survive screen rotation and folding/unfolding.
+    - **Master Column (Left ~58%)**: Search, sort, voting cards, and filter chips.
+    - **Detail Column (Right ~42%)**: Selected contestant strategy bio, fan reaction buttons, contribution breakdown, and live WebSocket audit feed.
 
-### 🛡️ Phase 4: Biometric & OTP Verified Anti-Bot Voting
-- **Anti-Bot Verification Engine**: `VotingSecurityManager` prevents automated voting scripts and bot manipulation:
+### 🛡️ Phase 4: Biometric & OTP Anti-Bot Security & Control Center
+- **Anti-Bot Verification Engine**: `VotingSecurityManager` prevents automated voting scripts:
   - **Biometric Authorization Challenge**: Native fingerprint, FaceID, or screen lock verification modal before casting votes.
-  - **6-Digit Cryptographic OTP Challenge**: High-security fallback challenge modal requiring users to input randomly generated verification codes.
-  - **Strict Mode Toggle**: Real-time switch in the top app bar and navigation rail enabling or disabling strict verification for testing.
+  - **6-Digit Cryptographic OTP Challenge**: High-security fallback challenge modal requiring verification code input.
+  - **⚙️ Settings & Control Center Hub**: Dialog allowing users to toggle strict anti-bot verification, reset daily vote quotas, or trigger a full application data reset to baseline state.
 
-### 🏆 Phase 5: Interactive Fan Prediction League & Season Leaderboard
-- **Weekly Fan Prediction Questions**: Answer questions on secret tasks, captaincy arena challenges, and eviction outcomes to earn season points (+40 to +75 pts).
-- **Persistent Fan Scores & Selections**: User answers and cumulative scores are saved to disk via `VotingRepository`.
-- **Season 18 Fan Leaderboard**: Dynamic ranking table featuring top superfan analysts, fan badges, and accuracy percentages.
+### 🏆 Phase 5: Fan Prediction League & Eviction What-If Simulator
+- **🧪 Eviction What-If Simulator**: Interactive slider in Poll Analytics allowing fans to simulate adding +0 to +10,000 votes to any nominated housemate and instantly previewing how standings and eviction danger zones shift.
+- **📋 Export Standing Summary**: One-tap button to copy current vote standings and simulation summaries.
+- **Weekly Fan Prediction Questions**: Answer category-tagged questions (*Secret Task*, *Captaincy Arena*, *Weekend Twist*) to earn season points (+40 to +75 pts).
+- **🔥 Prediction Win Streaks & Progress Bar**: Track active prediction streaks and completion progress.
+- **Season 18 Fan Leaderboard**: Dynamic ranking table featuring top superfan analysts, badges, and win streak indicators.
 
 ---
 
@@ -155,7 +169,7 @@ graph TD
 |---|---|---|---|
 | **Compact (Phones)** | `< 600dp` | Bottom `NavigationBar` | Single-column `LazyColumn` |
 | **Medium (Foldables)** | `600dp` – `839dp` | Leading `NavigationRail` | 2-column `LazyVerticalGrid` |
-| **Expanded (Tablets / PC)** | `>= 840dp` | Leading `NavigationRail` + Status | Two-Column Master-Detail Pane |
+| **Expanded (Tablets / PC)** | `>= 840dp` | Leading `NavigationRail` + TopBar | Two-Column Master-Detail Pane |
 
 ---
 
@@ -163,7 +177,7 @@ graph TD
 
 ```
 shared/
-├── src/commonMain/kotlin/   # Shared Compose UI, Repository, State, Expects
+├── src/commonMain/kotlin/   # Shared Compose UI, Repository, State, Models, Themes
 ├── src/androidMain/kotlin/  # Android Notifier, LocalStorage, Biometrics
 ├── src/jvmMain/kotlin/      # Desktop Notifier, LocalStorage, Biometrics
 ├── src/iosMain/kotlin/      # iOS Notifier, LocalStorage, Biometrics
@@ -175,31 +189,33 @@ shared/
 
 ## 📖 User Manual & Step-by-Step Operations
 
-### 1. Voting for a Nominated Contestant
-1. Navigate to the **Voting Hub** (first tab `🗳️`).
-2. Filter contestants using the chips: **All**, **Nominated**, or **Safe**.
-3. Tap **Vote 🗳️** on any nominated contestant card.
-4. If **Anti-Bot Strict Mode** is enabled, an authorization dialog appears:
-   - Authenticate via the **Biometric** prompt, or tap **Use OTP Code**.
-   - If using OTP, type the displayed 6-digit code and tap **Verify & Vote 🗳️**.
-5. Your vote is recorded, daily votes decrease by 1, and your contribution badge updates.
+### 1. Voting for a Housemate & Sending Fan Cheers
+1. Navigate to the **Voting Hub** (`🗳️`).
+2. Search housemates using the **Search Bar** or filter with **All**, **Nominated**, or **Safe** chips.
+3. Tap **🔥**, **💖**, or **👑** on any contestant card to send immediate live fan cheers.
+4. Tap **Vote 🗳️** to cast an official vote.
+5. If **Anti-Bot Strict Mode** is enabled:
+   - Verify via **Biometrics** (fingerprint/face ID) or tap **Use OTP Code**.
+   - Input the 6-digit code and tap **Verify & Vote 🗳️**.
 
-### 2. Inspecting Poll Analytics & Eviction Danger
-1. Tap the **Poll Analytics** tab (`📊`).
-2. Review real-time medal rankings (🥇, 🥈, 🥉).
-3. Check the **Eviction Danger Zone** card to see the two lowest-voted nominated contestants.
-4. Tap **15s Eviction Alarm** or **1 Min Alarm** to schedule an elimination countdown alert.
+### 2. Simulating Eviction Scenarios & Poll Analytics
+1. Tap **Poll Analytics** (`📊`).
+2. Review top rankings (🥇, 🥈, 🥉) and the **Eviction Danger Zone** card.
+3. In the **Eviction What-If Simulator** card, select a housemate and drag the vote slider (+0 to +10,000 votes) to preview real-time rank shifts.
+4. Tap **Export Standing Summary** to copy the current standing report.
 
 ### 3. Playing the Fan Prediction League
-1. Tap the **Fan League** tab (`🏆`).
-2. Review the active prediction questions (e.g., *Next House Captain*, *Wild Card Entry*).
-3. Tap your choice to lock in your prediction and earn **+40 to +75 points**.
-4. Check your rank and score on the **Season 18 Top Fan Leaderboard**.
+1. Tap **Fan League** (`🏆`).
+2. Review active prediction questions categorized by show events.
+3. Tap an option to lock in your answer and earn **+50 Season Points**.
+4. Track your **Win Streak 🔥** and rank on the **Season 18 Leaderboard**.
 
-### 4. Setting Show Reminders & Alarms
-1. Tap the **Show Alarms** tab (`⏰`).
-2. Tap `+` to add a note or select a quick preset (*Weekend Ka Vaar Tonight*, *Daily 9 PM Episode*).
-3. Choose an alarm timer delay (10s, 30s, 1m, 5m, 15m, 1h) and tap **Save & Set Alarm**.
+### 4. Customizing Theme & Control Center
+1. Tap **👑 / 🌙 / ☀️** in the Top App Bar to cycle between **Royalty Gold**, **Midnight Dark**, and **Studio Light** themes.
+2. Tap **⚙️** in the Top App Bar to open **Control Center**:
+   - Toggle Anti-Bot Strict Mode.
+   - Reset daily vote quota (10 votes).
+   - Perform a full data reset.
 
 ---
 
@@ -236,10 +252,10 @@ shared/
 ## 🧪 Cross-Platform Test Execution
 
 ```bash
-# Android host unit tests
+# Android host unit tests (8 passing unit tests)
 ./gradlew :shared:testAndroidHostTest
 
-# Desktop JVM tests
+# Desktop JVM unit tests (8 passing unit tests)
 ./gradlew :shared:jvmTest
 
 # WebAssembly tests
@@ -263,7 +279,7 @@ To commit and push all updates directly to your GitHub repository:
 git add .
 
 # 2. Commit with semantic message
-git commit -m "feat: complete Phase 1-5 with anti-bot voting, fan prediction league, and adaptive UI"
+git commit -m "feat: ship fan reaction hype engine, multi-theme switcher, eviction what-if simulator, and updated README"
 
 # 3. Ensure branch is main
 git branch -M main

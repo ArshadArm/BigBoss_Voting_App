@@ -7,13 +7,17 @@ class VotingRepository(
         private const val KEY_DAILY_VOTES = "bb_daily_votes_remaining"
         private const val KEY_USER_VOTE_PREFIX = "bb_user_vote_"
         private const val KEY_CONTESTANT_VOTE_PREFIX = "bb_contestant_vote_"
+        private const val KEY_REACTION_HYPE_PREFIX = "bb_reaction_hype_"
+        private const val KEY_REACTION_LOVE_PREFIX = "bb_reaction_love_"
+        private const val KEY_REACTION_WINNER_PREFIX = "bb_reaction_winner_"
         private const val KEY_NOTE_IDS = "bb_saved_note_ids"
         private const val KEY_NOTE_PREFIX = "bb_note_"
-        private const val KEY_INITIALIZED = "bb_repo_initialized_v2"
+        private const val KEY_INITIALIZED = "bb_repo_initialized_v3"
         private const val KEY_SECURITY_STRICT_MODE = "bb_security_strict_mode"
         private const val KEY_VERIFIED_SESSION = "bb_verified_session_active"
         private const val KEY_FAN_SCORE = "bb_fan_prediction_score"
         private const val KEY_PRED_ANSWER_PREFIX = "bb_pred_ans_"
+        private const val KEY_THEME_MODE = "bb_app_theme_mode"
     }
 
     init {
@@ -22,12 +26,16 @@ class VotingRepository(
 
     private fun ensureInitialData() {
         if (!storage.getBoolean(KEY_INITIALIZED, defaultValue = false)) {
-            // Save initial contestant baseline votes
-            SampleContestants.getInitialContestants().forEach { (id, _, _, _, _, _, votes) ->
-                storage.setInt(KEY_CONTESTANT_VOTE_PREFIX + id, votes)
+            // Save initial contestant baseline votes & reactions
+            SampleContestants.getInitialContestants().forEach { c ->
+                storage.setInt(KEY_CONTESTANT_VOTE_PREFIX + c.id, c.votes)
+                storage.setInt(KEY_REACTION_HYPE_PREFIX + c.id, c.hypeCount)
+                storage.setInt(KEY_REACTION_LOVE_PREFIX + c.id, c.loveCount)
+                storage.setInt(KEY_REACTION_WINNER_PREFIX + c.id, c.winnerCount)
             }
             // Save initial 10 daily votes
             storage.setInt(KEY_DAILY_VOTES, 10)
+            storage.setString(KEY_THEME_MODE, "GOLD")
 
             // Save default starter notes
             val defaultNotes = listOf(
@@ -65,18 +73,39 @@ class VotingRepository(
         }
     }
 
-    // --- Contestants & Votes ---
+    // --- Contestants, Votes & Reactions ---
 
     fun loadContestants(): List<Contestant> {
         val initialList = SampleContestants.getInitialContestants()
         return initialList.map { contestant ->
             val persistedVotes = storage.getInt(KEY_CONTESTANT_VOTE_PREFIX + contestant.id, contestant.votes)
-            contestant.copy(votes = persistedVotes)
+            val persistedHype = storage.getInt(KEY_REACTION_HYPE_PREFIX + contestant.id, contestant.hypeCount)
+            val persistedLove = storage.getInt(KEY_REACTION_LOVE_PREFIX + contestant.id, contestant.loveCount)
+            val persistedWinner = storage.getInt(KEY_REACTION_WINNER_PREFIX + contestant.id, contestant.winnerCount)
+            contestant.copy(
+                votes = persistedVotes,
+                hypeCount = persistedHype,
+                loveCount = persistedLove,
+                winnerCount = persistedWinner,
+            )
         }
     }
 
     fun saveContestantVote(contestantId: String, newVotes: Int) {
         storage.setInt(KEY_CONTESTANT_VOTE_PREFIX + contestantId, newVotes)
+    }
+
+    fun incrementContestantReaction(contestantId: String, reactionType: String): Int {
+        val key = when (reactionType.lowercase()) {
+            "hype" -> KEY_REACTION_HYPE_PREFIX + contestantId
+            "love" -> KEY_REACTION_LOVE_PREFIX + contestantId
+            "winner" -> KEY_REACTION_WINNER_PREFIX + contestantId
+            else -> KEY_REACTION_HYPE_PREFIX + contestantId
+        }
+        val current = storage.getInt(key, 0)
+        val updated = current + 1
+        storage.setInt(key, updated)
+        return updated
     }
 
     fun loadUserVoteHistory(): Map<String, Int> {
@@ -107,6 +136,16 @@ class VotingRepository(
 
     fun resetDailyVotes() {
         storage.setInt(KEY_DAILY_VOTES, 10)
+    }
+
+    // --- Theme Preference ---
+
+    fun loadThemeMode(): String {
+        return storage.getString(KEY_THEME_MODE, "GOLD")
+    }
+
+    fun saveThemeMode(mode: String) {
+        storage.setString(KEY_THEME_MODE, mode)
     }
 
     // --- Security & Anti-Bot Persistence ---
@@ -197,5 +236,12 @@ class VotingRepository(
         storage.remove("${prefix}_done")
         storage.remove("${prefix}_delay")
         storage.remove("${prefix}_alarm")
+    }
+
+    // --- Reset All Data Control ---
+
+    fun resetAllData() {
+        storage.clear()
+        ensureInitialData()
     }
 }
